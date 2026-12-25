@@ -4,6 +4,32 @@ All notable changes to Krono are documented in this file.
 
 ---
 
+## [Unreleased]
+
+A new design built around your profile cards, plus home screen widgets and card sharing.
+
+### New
+- Home opens on a deck of profile cards you swipe through, one for each connected account, with its rating, tier and graph.
+- Profiles open full screen, with a rating graph you can run a finger along and every past contest.
+- Two home screen widgets: a profile card, and your next contests with your streak.
+- Share a profile card, or you against a rival, as a picture.
+- Solves on Codeforces, LeetCode and AtCoder count towards your daily goal by themselves.
+- Turn on reminders for every new contest on a judge.
+- Contests that overlap are marked.
+- Standings replaces Rivals, with both graphs on one card and a record of who finished ahead in shared contests.
+- A strip of dates on Contests shows which days have rounds.
+
+### Changed
+- New colours, typeface, icons and launcher icon, in light and dark.
+- Past contests moved into the filter on Contests.
+- Ratings, contests and the problem of the day refresh when you come back to the app after a while.
+- The bell no longer sets a reminder that would go off immediately.
+
+### Fixed
+- Past AtCoder contests were missing.
+- Tapping Back twice quickly in Settings left a blank screen.
+- A profile or rival removed during a refresh could come back, and a new card order could be undone.
+
 ## [v2.0.2] - 2026-11-13
 
 - Keep cached profile statistics when a platform returns incomplete data or an error; preserve imported submission and badge data during refresh.

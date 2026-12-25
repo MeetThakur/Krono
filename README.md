@@ -1,17 +1,12 @@
 <p align="center">
-  <img src="assets/images/hero.png" alt="Krono — competitive programming, on the clock" width="100%" />
-</p>
-
-<p align="center">
-  <a href="assets/video/krono-trailer.mp4"><img src="assets/video/krono-trailer.gif" alt="Krono trailer" width="70%" /></a><br />
-  <sub>Click for the full-quality video</sub>
+  <img src="assets/images/hero.png" alt="Krono on two phones: rating cards on Home, and a head-to-head in Standings" width="100%" />
 </p>
 
 <h1 align="center">Krono</h1>
 
 <p align="center">
-  <strong>Competitive programming, on the clock.</strong><br />
-  One countdown for every contest, your ratings across platforms, and a head-to-head with your rivals.
+  <strong>Your competitive programming ratings, contests and rivals in one Android app.</strong><br />
+  Works with Codeforces, LeetCode, CodeChef and AtCoder. No account needed.
 </p>
 
 <p align="center">
@@ -50,11 +45,14 @@
 ## Screenshots
 
 <p align="center">
-  <img src="assets/images/screenshots/1.jpg" width="200"/>
-  <img src="assets/images/screenshots/2.jpg" width="200"/>
-  <img src="assets/images/screenshots/3.jpg" width="200"/>
-  <img src="assets/images/screenshots/4.jpg" width="200"/>
-  <img src="assets/images/screenshots/5.jpg" width="200"/>
+  <img src="assets/images/screenshots/1.jpg" width="250" alt="Home: a deck of profile cards above the next contests"/>
+  <img src="assets/images/screenshots/2.jpg" width="250" alt="A profile with its full rating graph, stats and past contests"/>
+  <img src="assets/images/screenshots/3.jpg" width="250" alt="Contests grouped by day under a strip of dates"/>
+</p>
+<p align="center">
+  <img src="assets/images/screenshots/4.jpg" width="250" alt="Standings: you and a rival on one card"/>
+  <img src="assets/images/screenshots/5.jpg" width="250" alt="The Up next and Profile card widgets on the home screen"/>
+  <img src="assets/images/screenshots/6.jpg" width="250" alt="Home in the dark theme"/>
 </p>
 
 <sub>Screenshots use synthetic demo accounts.</sub>
@@ -63,37 +61,28 @@
 
 ## Features
 
-- **Next-contest chronograph** — The Today screen counts down to the next round (or the end of a live one) to the second, with one-tap open, calendar export and reminder.
-- **Unified contest schedule** — Codeforces, LeetCode, CodeChef and AtCoder in one timezone-aware list, grouped into Live / Today / Tomorrow / This week / Later, with per-platform filters and live progress bars for running contests.
-- **Reliable reminders** — Alarms are armed the moment you tap the bell (and cancelled when you untap it), honour your lead time (5 min – 1 hour), survive reboots, and ask for notification permission on Android 13+. Settings shows whether notifications and exact timing are actually allowed, with a one-tap fix.
-- **Profiles & real rating history** — Connect Codeforces, LeetCode and CodeChef handles to sync rating, peak, rank, solved and contest counts. Profile sheets chart your real rating history from Codeforces and LeetCode.
-- **Daily practice** — A bezel-style goal dial, streaks that break correctly when you miss a day, and an undo for accidental logs.
-- **Rivals** — Head-to-head comparison with gap-to-close, plus ranked standings per platform. Tap to compare, long-press or ✕ to remove.
-- **Your look** — Light, dark or system theme in the pebble identity: cream and navy, chunky outlines, and butter, sky, mint and coral fills.
+- **Profile cards:** Connect your handles and swipe through a card for each, with its rating, tier, latest change and graph. Open one for your full rating history and every past contest.
+- **Contests:** Every upcoming round on the four judges, grouped by day in your own time zone. A strip of dates shows which days are busy. Filter by judge, look back two weeks, and see when two contests overlap.
+- **Reminders:** Tap the bell on a contest, or have every new contest on a judge remind you. Choose 5, 15, 30 or 60 minutes before the start.
+- **Practice:** Solves on Codeforces, LeetCode and AtCoder are counted for you, and you can log the rest by hand. Set a daily goal and keep a streak going.
+- **Standings:** See yourself and a rival on one card, with both graphs, the gap between you, and who finished ahead in the contests you shared.
+- **Widgets:** Put a profile card or your next contests on the home screen.
+- **Sharing:** Send a profile card, or you against a rival, as a picture.
+- **Problem of the day:** LeetCode's daily problem, one tap away.
 
 ---
 
 ## Design
 
-Krono 2.0 has its own "pebble" identity: a warm cream (or deep navy) canvas, chunky outlines with a hard offset shadow, uneven rounded corners, and four pastel fills (butter, sky, mint, coral). Each platform gets its own tint and logo mark.
+Each judge has a colour, and that colour is the card: Codeforces blue, LeetCode yellow, CodeChef orange, AtCoder green. Everything around the cards stays quiet, in warm paper and ink.
 
-| Token | Choice |
-| :--- | :--- |
-| Display, UI and numbers | Fredoka |
-| Body | Nunito |
-| Canvas | Cream `#FFF8E7` (light), navy `#101624` (dark) |
-| Ink | `#1D2233` |
-| Fills | Butter `#FFD66B`, sky `#BFE3FA`, mint `#C9F0DA`, coral `#FFB3A0` (deepened in dark) |
+| Token | Light | Dark |
+| :--- | :--- | :--- |
+| Background | `#F4F2EE` | `#131210` |
+| Boxes | `#FFFFFF` | `#211F1B` |
+| Text | `#17140F` | `#FBF8F1` |
 
-All colours come from `KronoColors` tokens (`core/theme/Color.kt`), so both themes stay consistent.
-
---- | :--- |
-| Display & UI type | Space Grotesk |
-| Numbers & timers | JetBrains Mono, tabular figures |
-| Surfaces (dark) | Ink `#09090A` → `#131315` → `#1B1B1E`, hairlines `#222226` |
-| Signal accent | Volt `#D4FF3F` (swap in Settings) |
-
-All colours come from `KronoColors` tokens (`core/theme/Color.kt`), so both themes and every accent stay consistent.
+The typeface is Bricolage Grotesque, bundled as one variable font. Colours live in `core/theme/Color.kt`, and light is the default theme.
 
 ---
 
@@ -102,12 +91,14 @@ All colours come from `KronoColors` tokens (`core/theme/Color.kt`), so both them
 | Layer | Technology | Description |
 | :--- | :--- | :--- |
 | **Language** | Kotlin 2.1.0 | 100% native modern Kotlin with Coroutines & Flow |
-| **UI Framework** | Jetpack Compose + Material 3 | Declarative UI with Material 3 Expressive components |
+| **UI Framework** | Jetpack Compose + Material 3 | Custom components on top of Material 3 |
 | **Architecture** | MVVM + Clean Architecture | Unidirectional data flow with ViewModel and StateFlow |
 | **Dependency Injection** | Hilt (Dagger) | Compile-time dependency injection across components |
-| **Local Storage** | Room Database + DataStore | SQLite abstraction for relational data & Proto DataStore for preferences |
+| **Local Storage** | Room Database + DataStore | Room for profiles, rivals and contests; DataStore for preferences and practice history |
 | **Networking** | Retrofit + OkHttp + kotlinx.serialization | Asynchronous HTTP client with JSON serialization |
-| **Background Tasks** | WorkManager | Guaranteed periodic background sync for contest listings |
+| **Images** | Coil 3 | Profile photos |
+| **Background Tasks** | WorkManager + AlarmManager | Contest sync every 6 hours, and reminders |
+| **Widgets** | AppWidget + Canvas | Drawn at the exact size of each widget |
 | **Build System** | Gradle Kotlin DSL (KTS) | Version catalogs (`libs.versions.toml`), Android Gradle Plugin 8.8.2 |
 
 ---
@@ -117,25 +108,29 @@ All colours come from `KronoColors` tokens (`core/theme/Color.kt`), so both them
 ```text
 app/src/main/java/com/meet11/krono/
 ├── core/
-│   ├── designsystem/          # Primitives (KronoCard, Tag, chips, buttons) + ContestCard, NextContestHero, GoalDial, RatingChart
-│   ├── theme/                 # KronoColors tokens, Fredoka / Nunito type, pebble shapes
+│   ├── designsystem/          # Boxes, buttons, judge tiles, RatingCurve, PracticeGrid
+│   ├── icons/                 # The icon set and judge marks
+│   ├── theme/                 # Colours, Bricolage Grotesque type, shapes
 │   ├── ui/                    # Snackbar messages, notification-permission gate, ticker flow
-│   └── util/                  # Locale-aware time formatting, countdowns, user-facing error messages
+│   └── util/                  # Time formatting, countdowns, error messages
 ├── data/
-│   ├── local/                 # Room database, entities, DAOs
+│   ├── legacy/                # Import of profiles, rivals and streaks from Krono 1.x
+│   ├── local/                 # Room database and the rating history files
 │   ├── preferences/           # DataStore preferences
-│   ├── remote/                # Retrofit APIs, DTOs, CodeChef parser, shared ProfileFetcher
+│   ├── remote/                # Retrofit APIs, DTOs, page parsers, shared ProfileFetcher
 │   └── repository/            # Repository implementations
 ├── di/                        # Hilt modules
-├── domain/                    # Models and repository interfaces
+├── domain/                    # Models, tiers, streaks, head-to-head, repository interfaces
 ├── presentation/
-│   ├── home/                  # Today: chronograph, profiles, daily goal, POTD, coming up
-│   ├── contests/              # Grouped schedule with filters
-│   ├── rivals/                # Head-to-head and standings
-│   ├── settings/              # Appearance, reminders, permission health
-│   ├── common/                # Shared bottom sheets (add handle, daily goal)
-│   └── navigation/            # NavHost with transitions, bottom bar
-├── worker/                    # Sync worker, ReminderScheduler, alarm + boot receivers
+│   ├── home/                  # Profile cards, up next, practice, problem of the day
+│   ├── contests/              # Day strip, schedule and filters
+│   ├── standings/             # You against a rival, and the table
+│   ├── person/                # One profile or rival in full
+│   ├── settings/              # Theme, reminders, widgets
+│   ├── common/                # Sheets and rows used by several screens
+│   └── navigation/            # NavHost, bottom bar, side rail
+├── widget/                    # Home screen widgets
+├── worker/                    # Sync worker, ReminderScheduler, alarm and boot receivers
 ├── KronoApplication.kt
 └── MainActivity.kt
 ```
@@ -177,7 +172,7 @@ Build directly from the command line using the Gradle wrapper:
 # Debug APK (signed with debug keystore)
 ./gradlew assembleDebug
 
-# Release APK (R8-minified and resource-shrunk, ~2 MB)
+# Release APK (R8-minified and resource-shrunk, about 3 MB)
 python3 scripts/prepare-release-signing.py
 ./gradlew assembleRelease
 ```
@@ -206,12 +201,14 @@ Generated outputs:
 
 ## Settings
 
-- **Theme** — System, Light or Dark.
-- **Reminder lead time** — 5, 15, 30 or 60 minutes before start. Changing it re-arms existing reminders.
-- **Reminder health** — Shows whether notifications and exact alarms are allowed, with a shortcut to fix each.
-- **Daily goal** — Set from the Today screen (1–99 problems per day).
+- **Appearance:** Light, Dark or System.
+- **Reminders:** 5, 15, 30 or 60 minutes before the start. Changing it also updates reminders you've already set. If notifications or exact timing are off, Settings says so and takes you to the fix.
+- **Always remind me:** Get a reminder for every new contest on the judges you choose.
+- **Home screen:** Add the Up next widget. To add a profile card, open the profile and tap the three dots.
 
-Contest schedules sync in the background every 6 hours and on pull-to-refresh.
+The daily goal is set on Home, next to Practice.
+
+Contests sync every 6 hours in the background. Ratings refresh when you open the app, or in the background if a profile card is on your home screen.
 
 ---
 
