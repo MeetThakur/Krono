@@ -61,7 +61,14 @@ data class LeetCodeContestData(
     val userContestRanking: LeetCodeContestRankingDto? = null,
     val userContestRankingHistory: List<LeetCodeContestHistoryDto>? = null,
     val topTwoContests: List<LeetCodeUpcomingContestDto>? = null,
-    val pastContests: LeetCodePastContestsDto? = null
+    val pastContests: LeetCodePastContestsDto? = null,
+    val recentAcSubmissionList: List<LeetCodeRecentAcDto>? = null
+)
+
+@Serializable
+data class LeetCodeRecentAcDto(
+    val titleSlug: String,
+    val timestamp: String
 )
 
 @Serializable

@@ -3,6 +3,9 @@ package com.meet11.krono.data.repository
 import com.meet11.krono.data.local.dao.ProfileDao
 import com.meet11.krono.data.local.entity.ProfileEntity
 import com.meet11.krono.data.remote.FetchedProfile
+import com.meet11.krono.data.local.RatingHistoryStore
+import com.meet11.krono.data.preferences.SolveLog
+import java.time.LocalDate
 import com.meet11.krono.data.remote.ProfileFetcher
 import com.meet11.krono.data.remote.api.LeetCodeApi
 import com.meet11.krono.data.remote.dto.GraphQLRequest
@@ -17,6 +20,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -24,8 +29,13 @@ import javax.inject.Singleton
 class ProfileRepositoryImpl @Inject constructor(
     private val profileDao: ProfileDao,
     private val fetcher: ProfileFetcher,
-    private val leetCodeApi: LeetCodeApi
+    private val leetCodeApi: LeetCodeApi,
+    private val historyStore: RatingHistoryStore,
+    private val solveLog: SolveLog
 ) : ProfileRepository {
+
+    /** Refreshing takes seconds; whatever the user removes or reorders meanwhile has to win. */
+    private val writes = Mutex()
 
     override fun getProfiles(): Flow<List<Profile>> =
         profileDao.getAllProfiles().map { list -> list.map { it.toDomain() } }
@@ -35,11 +45,14 @@ class ProfileRepositoryImpl @Inject constructor(
         require(trimmed.isNotEmpty()) { "Enter a handle" }
         val fetched = fetcher.fetch(platform, trimmed)
         val id = idFor(platform, fetched.username)
-        val existing = profileDao.getProfileById(id)
-        val order = existing?.displayOrder ?: (profileDao.getAllProfiles().first().maxOfOrNull { it.displayOrder }?.plus(1) ?: 0)
-        val entity = fetched.toEntity(id, order)
-        profileDao.upsertProfile(entity)
-        entity.toDomain()
+        writes.withLock {
+            val existing = profileDao.getProfileById(id)
+            val order = existing?.displayOrder ?: (profileDao.getAllProfiles().first().maxOfOrNull { it.displayOrder }?.plus(1) ?: 0)
+            val entity = fetched.toEntity(id, order)
+            profileDao.upsertProfile(entity)
+            saveExtras(id, fetched)
+            entity.toDomain()
+        }
     }
 
     override suspend fun refreshProfiles(): Result<Unit> = runCatching {
@@ -47,26 +60,51 @@ class ProfileRepositoryImpl @Inject constructor(
         if (current.isEmpty()) return@runCatching
         val results = supervisorScope {
             current.map { p ->
-                async {
-                    runCatching { fetcher.fetch(Platform.fromId(p.platformId), p.username) }
-                        // Preserve id + user-chosen order; REPLACE used to reset order to 0.
-                        .map { it.toEntity(p.id, p.displayOrder).copy(totalSubmissions = p.totalSubmissions, badges = p.badges) }
-                }
+                async { runCatching { p.id to fetcher.fetch(Platform.fromId(p.platformId), p.username) } }
             }.awaitAll()
         }
-        val updated = results.mapNotNull { it.getOrNull() }
-        if (updated.isNotEmpty()) profileDao.upsertProfiles(updated)
+        writes.withLock {
+            val updated = results.mapNotNull { it.getOrNull() }.mapNotNull { (id, fetched) ->
+                val now = profileDao.getProfileById(id) ?: return@mapNotNull null
+                saveExtras(id, fetched)
+                fetched.toEntity(id, now.displayOrder).copy(totalSubmissions = now.totalSubmissions, badges = now.badges)
+            }
+            if (updated.isNotEmpty()) profileDao.upsertProfiles(updated)
+        }
         results.firstOrNull { it.isFailure }?.exceptionOrNull()?.let { throw it }
     }
 
-    override suspend fun deleteProfile(id: String) = profileDao.deleteProfile(id)
-
-    override suspend fun updateProfileOrder(profiles: List<Profile>) {
-        profileDao.upsertProfiles(profiles.mapIndexed { i, p -> p.toEntity().copy(displayOrder = i) })
+    private suspend fun saveExtras(id: String, fetched: FetchedProfile) {
+        fetched.history?.let { historyStore.save(fetched.platform, fetched.username, it) }
+        fetched.solvesByDay?.let {
+            val today = LocalDate.now()
+            solveLog.mergeAutoSolves(id, it, today.minusDays(400).toString())
+        }
     }
 
-    override suspend fun getRatingHistory(profile: Profile): Result<List<RatingPoint>?> = runCatching {
-        fetcher.ratingHistory(profile.platform, profile.username)
+    override suspend fun deleteProfile(id: String) = writes.withLock {
+        profileDao.deleteProfile(id)
+        solveLog.removeAutoSource(id)
+    }
+
+    override suspend fun makeMain(id: String) = writes.withLock {
+        val current = profileDao.getAllProfiles().first()
+        val main = current.firstOrNull { it.id == id } ?: return@withLock
+        profileDao.upsertProfiles((listOf(main) + current.filter { it.id != id }).mapIndexed { i, p -> p.copy(displayOrder = i) })
+    }
+
+    override fun observeHistory(platform: Platform, username: String): Flow<List<RatingPoint>?> =
+        historyStore.observe(platform, username)
+
+    override suspend fun needsRefresh(maxAgeMs: Long): Boolean {
+        val now = System.currentTimeMillis()
+        return profileDao.getAllProfiles().first().any {
+            now - it.lastUpdated > maxAgeMs || !historyStore.has(Platform.fromId(it.platformId), it.username)
+        }
+    }
+
+    override suspend fun updateProfileOrder(profiles: List<Profile>) = writes.withLock {
+        profileDao.upsertProfiles(profiles.mapIndexed { i, p -> p.toEntity().copy(displayOrder = i) })
     }
 
     override suspend fun getLeetCodePotd(): Result<Potd?> = runCatching {

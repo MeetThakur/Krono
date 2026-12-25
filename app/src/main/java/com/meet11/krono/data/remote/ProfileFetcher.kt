@@ -25,7 +25,11 @@ data class FetchedProfile(
     val maxRating: Int?,
     val rank: String?,
     val problemsSolved: Int,
-    val totalContests: Int
+    val totalContests: Int,
+    /** Rated contests, oldest first. Comes from the same responses as the profile, so it costs nothing extra. */
+    val history: List<RatingPoint>? = null,
+    /** Distinct problems accepted per local day, where the judge exposes submissions. */
+    val solvesByDay: Map<String, Int>? = null
 )
 
 class UserNotFoundException(platform: Platform, handle: String) :
@@ -48,38 +52,6 @@ class ProfileFetcher @Inject constructor(
         Platform.CODECHEF -> fetchCodeChef(handle)
         Platform.ATCODER -> fetchAtCoder(handle)
         else -> throw UnsupportedOperationException("${platform.displayName} profiles aren't supported yet")
-    }
-
-    suspend fun ratingHistory(platform: Platform, handle: String): List<RatingPoint>? = when (platform) {
-        Platform.CODEFORCES -> {
-            val res = codeforcesApi.getUserRating(handle)
-            res.result.orEmpty().map {
-                RatingPoint(it.ratingUpdateTimeSeconds * 1000L, it.newRating, it.contestName)
-            }
-        }
-        Platform.LEETCODE -> {
-            val query = """
-                query userContestRankingHistory(${'$'}username: String!) {
-                  userContestRankingHistory(username: ${'$'}username) {
-                    attended
-                    rating
-                    contest { title startTime }
-                  }
-                }
-            """.trimIndent()
-            val res = leetCodeApi.getContestData(GraphQLRequest(query, buildJsonObject { put("username", handle) }))
-            res.data?.userContestRankingHistory.orEmpty()
-                .filter { it.attended && it.rating != null && it.contest != null }
-                .map { RatingPoint(it.contest!!.startTime * 1000L, it.rating!!.toInt(), it.contest.title) }
-        }
-        Platform.CODECHEF -> {
-            val html = codeChefApi.getUserProfilePage(handle).use { it.string() }
-            CodeChefProfileParser.parseRatingHistory(html).map { RatingPoint(it.timestampMillis, it.rating, it.contestName) }
-        }
-        Platform.ATCODER -> atCoderRatedHistory(handle).map {
-            RatingPoint(parseAtCoderTime(it.endTime), it.newRating, it.contestName)
-        }
-        else -> null
     }
 
     private suspend fun atCoderRatedHistory(handle: String) =
@@ -110,6 +82,14 @@ class ProfileFetcher @Inject constructor(
             }
         }
         val solved = async { atCoderApi.getAcRank(handle).count }
+        // Practice counting is a bonus: if this endpoint is down the profile itself must still refresh.
+        val recent = async {
+            optional {
+                atCoderApi.getSubmissions(handle, System.currentTimeMillis() / 1000 - RECENT_WINDOW_S)
+                    .filter { it.result == "AC" }
+                    .let { subs -> solvesPerDay(subs.map { it.problemId to it.epochSecond }) }
+            }
+        }
         val rated = history.await()
         val current = rated.lastOrNull()?.newRating
         FetchedProfile(
@@ -121,7 +101,11 @@ class ProfileFetcher @Inject constructor(
             maxRating = rated.maxOfOrNull { it.newRating },
             rank = current?.let(::atCoderRank),
             problemsSolved = solved.await(),
-            totalContests = rated.size
+            totalContests = rated.size,
+            history = rated.map {
+                RatingPoint(parseAtCoderTime(it.endTime), it.newRating, it.contestName, it.contestScreenName.ifBlank { null }, it.place)
+            },
+            solvesByDay = recent.await()
         )
     }
 
@@ -150,16 +134,14 @@ class ProfileFetcher @Inject constructor(
             }
         }
 
-        // Count distinct *problems* with an accepted verdict (was distinct contests before).
-        val solved = subs.await().result.orEmpty()
-            .asSequence()
+        // Distinct *problems* with an accepted verdict, each at the moment it was accepted.
+        val accepted = subs.await().result.orEmpty()
             .filter { it.verdict == "OK" }
             .mapNotNull { s ->
                 val p = s.problem ?: return@mapNotNull null
-                "${p.contestId ?: p.problemsetName}-${p.index ?: p.name}"
+                "${p.contestId ?: p.problemsetName}-${p.index ?: p.name}" to s.creationTimeSeconds
             }
-            .distinct()
-            .count()
+        val changes = rating.await().result.orEmpty()
 
         FetchedProfile(
             platform = Platform.CODEFORCES,
@@ -169,8 +151,12 @@ class ProfileFetcher @Inject constructor(
             rating = user.rating,
             maxRating = user.maxRating,
             rank = user.rank,
-            problemsSolved = solved,
-            totalContests = rating.await().result.orEmpty().size
+            problemsSolved = accepted.distinctBy { it.first }.size,
+            totalContests = changes.size,
+            history = changes.map {
+                RatingPoint(it.ratingUpdateTimeSeconds * 1000L, it.newRating, it.contestName, it.contestId.toString(), it.rank)
+            },
+            solvesByDay = solvesPerDay(accepted)
         )
     }
 
@@ -191,13 +177,21 @@ class ProfileFetcher @Inject constructor(
                 attendedContestsCount
                 rating
                 globalRanking
+                topPercentage
               }
-              userContestRankingHistory(username: ${'$'}username) { attended rating }
+              userContestRankingHistory(username: ${'$'}username) {
+                attended
+                rating
+                ranking
+                contest { title startTime }
+              }
             }
         """.trimIndent()
 
         val userDeferred = async { leetCodeApi.getUserProfile(GraphQLRequest(userQuery, variables)) }
         val contestDeferred = async { leetCodeApi.getContestData(GraphQLRequest(contestQuery, variables)) }
+
+        val recentDeferred = async { optional { recentLeetCodeSolves(handle) } }
 
         val userResponse = userDeferred.await()
         check(userResponse.errors.isNullOrEmpty()) { "LeetCode profile data unavailable" }
@@ -224,9 +218,15 @@ class ProfileFetcher @Inject constructor(
             avatar = matched.profile?.userAvatar,
             rating = current,
             maxRating = peak,
-            rank = ranking?.globalRanking?.let { "Global #$it" } ?: matched.profile?.ranking?.let { "Rank #$it" },
+            rank = ranking?.topPercentage?.let { "Top ${formatPercent(it)}%" }
+                ?: ranking?.globalRanking?.let { "Global #$it" }
+                ?: matched.profile?.ranking?.let { "Rank #$it" },
             problemsSolved = solved,
-            totalContests = ranking?.attendedContestsCount ?: 0
+            totalContests = ranking?.attendedContestsCount ?: 0,
+            history = contestData.userContestRankingHistory.orEmpty()
+                .filter { it.attended && it.rating != null && it.contest != null }
+                .map { RatingPoint(it.contest!!.startTime * 1000L, it.rating!!.toInt(), it.contest.title, it.contest.title, it.ranking) },
+            solvesByDay = recentDeferred.await()
         )
     }
 
@@ -251,7 +251,48 @@ class ProfileFetcher @Inject constructor(
             maxRating = parsed.maxRating,
             rank = parsed.rank,
             problemsSolved = parsed.problemsSolved,
-            totalContests = parsed.totalContests
+            totalContests = parsed.totalContests,
+            // null (the page changed) keeps whatever history is cached.
+            history = CodeChefProfileParser.parseRatingHistory(html)
+                ?.map { RatingPoint(it.timestampMillis, it.rating, it.contestName, it.code, it.place) }
         )
+    }
+
+    /** LeetCode only exposes the latest 20 accepted submissions, so callers merge these into what they have. */
+    private suspend fun recentLeetCodeSolves(handle: String): Map<String, Int> {
+        val query = """
+            query recentAc(${'$'}username: String!) {
+              recentAcSubmissionList(username: ${'$'}username, limit: 20) { titleSlug timestamp }
+            }
+        """.trimIndent()
+        val res = leetCodeApi.getContestData(GraphQLRequest(query, buildJsonObject { put("username", handle) }))
+        return solvesPerDay(res.data?.recentAcSubmissionList.orEmpty().mapNotNull { s -> s.timestamp.toLongOrNull()?.let { s.titleSlug to it } })
+    }
+
+    private fun formatPercent(value: Double): String =
+        if (value >= 10) value.toInt().toString() else java.util.Locale.US.let { String.format(it, "%.1f", value.coerceAtLeast(0.1)) }
+
+    /** Swallows ordinary failures of a non-essential request, but never cancellation. */
+    private suspend fun <T> optional(block: suspend () -> T): T? = try {
+        block()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+
+    companion object {
+        private const val RECENT_WINDOW_S = 21L * 24 * 60 * 60
+
+        /** Counts each problem once, on the local day it was first accepted. */
+        internal fun solvesPerDay(
+            accepted: List<Pair<String, Long>>,
+            zone: java.time.ZoneId = java.time.ZoneId.systemDefault()
+        ): Map<String, Int> = accepted
+            .groupBy({ it.first }, { it.second })
+            .values
+            .map { times -> java.time.Instant.ofEpochSecond(times.min()).atZone(zone).toLocalDate().toString() }
+            .groupingBy { it }
+            .eachCount()
     }
 }

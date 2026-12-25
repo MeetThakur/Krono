@@ -9,9 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,22 +17,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,32 +33,45 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meet11.krono.BuildConfig
-import com.meet11.krono.core.designsystem.Caption
-import com.meet11.krono.core.designsystem.IconAction
-import com.meet11.krono.core.designsystem.KronoCard
-import com.meet11.krono.core.designsystem.SegmentedControl
-import com.meet11.krono.core.designsystem.Tag
-import com.meet11.krono.core.designsystem.TagTone
+import com.meet11.krono.core.designsystem.JudgeTile
+import com.meet11.krono.core.designsystem.KBox
+import com.meet11.krono.core.designsystem.KIconButton
+import com.meet11.krono.core.designsystem.LocalBottomSpace
+import com.meet11.krono.core.designsystem.SectionTitle
+import com.meet11.krono.core.designsystem.Segments
+import com.meet11.krono.core.designsystem.TextGutter
+import com.meet11.krono.core.designsystem.content
 import com.meet11.krono.core.designsystem.openUrl
-import com.meet11.krono.core.designsystem.pressable
+import com.meet11.krono.core.icons.KronoIcons
 import com.meet11.krono.core.theme.Krono
-import com.meet11.krono.core.theme.Readout
-import com.meet11.krono.core.theme.ThemePaletteSeed
+import com.meet11.krono.core.theme.KronoType
+import com.meet11.krono.core.ui.openAppNotificationSettings
+import com.meet11.krono.core.ui.rememberNotificationGate
 import com.meet11.krono.data.preferences.ThemeMode
+import com.meet11.krono.domain.model.Platform
+import com.meet11.krono.presentation.common.SwitchRow
+import com.meet11.krono.widget.addWidget
+import com.meet11.krono.widget.canAddWidgets
+import com.meet11.krono.worker.reminderNotificationsAllowed
+import androidx.compose.ui.graphics.vector.ImageVector
+
+private const val REPO = "https://github.com/MeetThakur/Krono"
 
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val theme = state.themeSettings
     val c = Krono.colors
     val context = LocalContext.current
+    val gate = rememberNotificationGate()
 
     // Re-read system permission state whenever the user comes back from system settings.
     var resumeTick by remember { mutableIntStateOf(0) }
@@ -77,139 +80,100 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: M
         onPauseOrDispose { }
     }
     val notificationsOn = remember(resumeTick) { notificationsAllowed(context) }
-    val exactAlarmsOn = remember(resumeTick) { exactAlarmsAllowed(context) }
+    val exactOn = remember(resumeTick) { exactAlarmsAllowed(context) }
 
-    Column(
-        modifier
-            .fillMaxSize()
-            .background(c.background)
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
-            .navigationBarsPadding()
-    ) {
-        Spacer(Modifier.height(12.dp))
-        IconAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onClick = onBack, size = 44.dp, iconSize = 20.dp)
-        Spacer(Modifier.height(16.dp))
-        Text("Settings", style = MaterialTheme.typography.displaySmall, color = c.textPrimary)
-        Spacer(Modifier.height(28.dp))
-
-        Group("Appearance") {
-            Caption("Theme")
-            Spacer(Modifier.height(8.dp))
-            SegmentedControl(
-                options = ThemeMode.entries.toList(),
-                selected = theme.mode,
-                onSelect = viewModel::setThemeMode,
-                label = { it.name.lowercase().replaceFirstChar(Char::uppercase) }
-            )
+    Column(modifier.fillMaxSize().background(c.background).statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp).heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
+            KIconButton(KronoIcons.Back, "Back", onBack)
+            Spacer(Modifier.width(4.dp))
+            Text("Settings", style = KronoType.screenTitle, color = c.ink, modifier = Modifier.semantics { heading() })
         }
-
-        Group("Reminders") {
-            Caption("Notify me before a contest")
-            Spacer(Modifier.height(8.dp))
-            SegmentedControl(
-                options = listOf(5, 15, 30, 60),
-                selected = state.reminderLeadMinutes,
-                onSelect = viewModel::setReminderLeadMinutes,
-                label = { if (it == 60) "1 hour" else "$it min" }
-            )
-            Spacer(Modifier.height(16.dp))
-            StatusRow(
-                title = "Notifications",
-                ok = notificationsOn,
-                okText = "Allowed",
-                badText = "Blocked",
-                onFix = { openAppNotificationSettings(context) }
-            )
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                Spacer(Modifier.height(12.dp))
-                StatusRow(
-                    title = "Exact timing",
-                    ok = exactAlarmsOn,
-                    okText = "On",
-                    badText = "Approximate",
-                    onFix = { openExactAlarmSettings(context) }
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = LocalBottomSpace.current + 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            SectionTitle("Appearance")
+            KBox(Modifier.content(), PaddingValues(14.dp)) {
+                Segments(
+                    options = listOf(ThemeMode.LIGHT, ThemeMode.DARK, ThemeMode.SYSTEM),
+                    selected = state.themeSettings.mode,
+                    onSelect = viewModel::setThemeMode,
+                    label = { it.name.lowercase().replaceFirstChar(Char::uppercase) },
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
-        }
 
-        Group("About") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Krono", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-                    Text("Competitive programming, on the clock.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-                }
-                Text("v${BuildConfig.VERSION_NAME}", style = Readout.tiny, color = c.textTertiary)
+            SectionTitle("Reminders", Modifier.padding(top = 18.dp))
+            KBox(Modifier.content(), PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 14.dp)) {
+                Text("How long before a contest", style = KronoType.title, color = c.ink)
+                Spacer(Modifier.height(12.dp))
+                Segments(
+                    options = listOf(5, 15, 30, 60),
+                    selected = state.reminderLeadMinutes,
+                    onSelect = viewModel::setReminderLeadMinutes,
+                    label = { if (it == 60) "1 hour" else "$it min" },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (!notificationsOn) Problem("Notifications are off, so no reminder can reach you.", "Turn on") { openAppNotificationSettings(context) }
+                if (!exactOn) Problem("Reminders can be up to 10 minutes off.", "Allow exact timing") { openExactAlarmSettings(context) }
             }
-            Spacer(Modifier.height(14.dp))
-            LinkRow("Source code") { openUrl(context, "https://github.com/MeetThakur/Krono") }
-            Spacer(Modifier.height(14.dp))
-            LinkRow("Privacy") { openUrl(context, "https://github.com/MeetThakur/Krono/blob/master/PRIVACY.md") }
-            Spacer(Modifier.height(14.dp))
-            LinkRow("Licenses and notices") { openUrl(context, "https://github.com/MeetThakur/Krono/blob/master/THIRD_PARTY_NOTICES.md") }
+
+            SectionTitle("Always remind me", Modifier.padding(top = 18.dp))
+            KBox(Modifier.content()) {
+                Platform.contestSources.forEach { p ->
+                    SwitchRow(
+                        title = p.displayName,
+                        detail = null,
+                        checked = p in state.autoRemind,
+                        onChange = { on -> gate(on) { viewModel.setAutoRemind(p, on) } },
+                        leading = { JudgeTile(p, described = false) },
+                        inset = 18.dp
+                    )
+                }
+            }
+            Text("Every new contest on these judges gets a reminder.", style = KronoType.meta, color = c.inkSoft, modifier = Modifier.content().padding(start = TextGutter, end = TextGutter, top = 10.dp))
+
+            if (remember(context) { canAddWidgets(context) }) {
+                SectionTitle("Home screen", Modifier.padding(top = 18.dp))
+                KBox(Modifier.content()) {
+                    Link("Add the Up next widget", KronoIcons.Plus) { addWidget(context, null) }
+                }
+                Text("To put a profile card there, open the profile and tap the three dots.", style = KronoType.meta, color = c.inkSoft, modifier = Modifier.content().padding(start = TextGutter, end = TextGutter, top = 10.dp))
+            }
+
+            SectionTitle("About", Modifier.padding(top = 18.dp))
+            KBox(Modifier.content()) {
+                Link("Source code") { openUrl(context, REPO) }
+                Link("Privacy") { openUrl(context, "$REPO/blob/master/PRIVACY.md") }
+                Link("Licences and notices") { openUrl(context, "$REPO/blob/master/THIRD_PARTY_NOTICES.md") }
+            }
+            Text("Krono ${BuildConfig.VERSION_NAME}", style = KronoType.meta, color = c.inkFaint, modifier = Modifier.content().padding(horizontal = TextGutter, vertical = 14.dp))
         }
-        Spacer(Modifier.height(24.dp))
     }
 }
 
+/** Shown only when something is actually wrong, with the fix attached. */
 @Composable
-private fun Group(title: String, content: @Composable () -> Unit) {
-    Text(title, style = MaterialTheme.typography.titleMedium, color = Krono.colors.textPrimary)
-    Spacer(Modifier.height(10.dp))
-    KronoCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(18.dp)) { content() }
-    Spacer(Modifier.height(28.dp))
-}
-
-@Composable
-private fun ToggleRow(title: String, subtitle: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    val c = Krono.colors
-    val haptics = com.meet11.krono.core.designsystem.rememberHaptics()
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-        }
-        Spacer(Modifier.width(12.dp))
-        Switch(
-            checked = checked,
-            onCheckedChange = { haptics.toggle(); onCheckedChange(it) },
-            colors = SwitchDefaults.colors(
-                checkedTrackColor = c.mint,
-                checkedThumbColor = c.ink,
-                checkedBorderColor = c.lineStrong,
-                uncheckedTrackColor = c.surfaceSunken,
-                uncheckedBorderColor = c.lineStrong,
-                uncheckedThumbColor = c.lineStrong
-            )
-        )
-    }
-}
-
-@Composable
-private fun StatusRow(title: String, ok: Boolean, okText: String, badText: String, onFix: () -> Unit) {
+private fun Problem(text: String, fix: String, onFix: () -> Unit) {
     val c = Krono.colors
     Row(
-        Modifier.fillMaxWidth().pressable(enabled = !ok, pressedScale = 0.99f, onClick = onFix),
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(onClickLabel = fix, onClick = onFix).padding(top = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(title, style = MaterialTheme.typography.titleSmall, color = c.textPrimary, modifier = Modifier.weight(1f))
-        if (ok) {
-            Tag(okText, tone = TagTone.Success)
-        } else {
-            Tag(badText, tone = TagTone.Warning)
-            Spacer(Modifier.width(8.dp))
-            Text("Fix", style = MaterialTheme.typography.labelLarge, color = c.accentInk)
-        }
+        Icon(KronoIcons.Warning, contentDescription = null, tint = c.warn, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(text, style = KronoType.meta, color = c.ink, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(10.dp))
+        Text(fix, style = KronoType.label, color = c.ink)
     }
 }
 
 @Composable
-private fun LinkRow(title: String, onClick: () -> Unit) {
+private fun Link(title: String, icon: ImageVector = KronoIcons.OpenExternal, onClick: () -> Unit) {
     val c = Krono.colors
-    Row(Modifier.fillMaxWidth().pressable(pressedScale = 0.99f, onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, style = MaterialTheme.typography.titleSmall, color = c.textPrimary, modifier = Modifier.weight(1f))
-        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, tint = c.textTertiary, modifier = Modifier.size(16.dp))
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = KronoType.title, color = c.ink, modifier = Modifier.weight(1f))
+        Icon(icon, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -217,22 +181,12 @@ private fun notificationsAllowed(context: Context): Boolean {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
     ) return false
-    return com.meet11.krono.worker.reminderNotificationsAllowed(context)
+    return reminderNotificationsAllowed(context)
 }
 
 private fun exactAlarmsAllowed(context: Context): Boolean =
     Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
         (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).canScheduleExactAlarms()
-
-private fun openAppNotificationSettings(context: Context) {
-    runCatching {
-        context.startActivity(
-            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
-    }
-}
 
 private fun openExactAlarmSettings(context: Context) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return

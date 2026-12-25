@@ -8,6 +8,10 @@ import com.meet11.krono.domain.repository.ContestRepository
 import com.meet11.krono.domain.repository.ProfileRepository
 import com.meet11.krono.domain.repository.RivalRepository
 import com.meet11.krono.domain.repository.StreakRepository
+import com.meet11.krono.data.local.FileRatingHistoryStore
+import com.meet11.krono.data.local.RatingHistoryStore
+import com.meet11.krono.data.preferences.PreferencesManager
+import com.meet11.krono.data.preferences.SolveLog
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -33,4 +37,10 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindStreakRepository(impl: StreakRepositoryImpl): StreakRepository
+
+    @Binds
+    abstract fun bindRatingHistoryStore(impl: FileRatingHistoryStore): RatingHistoryStore
+
+    @Binds
+    abstract fun bindSolveLog(impl: PreferencesManager): SolveLog
 }

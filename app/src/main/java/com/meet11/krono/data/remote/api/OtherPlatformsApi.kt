@@ -3,6 +3,7 @@ package com.meet11.krono.data.remote.api
 import com.meet11.krono.data.remote.dto.AtCoderAcRankDto
 import com.meet11.krono.data.remote.dto.AtCoderContestDto
 import com.meet11.krono.data.remote.dto.AtCoderHistoryDto
+import com.meet11.krono.data.remote.dto.AtCoderSubmissionDto
 import com.meet11.krono.data.remote.dto.CodeChefContestListResponse
 import okhttp3.ResponseBody
 import retrofit2.http.GET
@@ -32,12 +33,17 @@ interface CodeChefApi {
 }
 
 interface KenkooooAtCoderApi {
-    @GET("resources/contests.json")
+    /** Every contest that has started. Lives outside the API's own path, hence the absolute URL. */
+    @GET("https://kenkoooo.com/atcoder/resources/contests.json")
     suspend fun getContests(): List<AtCoderContestDto>
 
     /** Accepted-problem count for a user. */
     @GET("v3/user/ac_rank")
     suspend fun getAcRank(@Query("user") user: String): AtCoderAcRankDto
+
+    /** Up to 500 submissions after [fromSecond], oldest first. */
+    @GET("v3/user/submissions")
+    suspend fun getSubmissions(@Query("user") user: String, @Query("from_second") fromSecond: Long): List<AtCoderSubmissionDto>
 
     /** AtCoder's own rating history JSON (absolute URL, so the base URL is ignored). 404 means no such user. */
     @GET

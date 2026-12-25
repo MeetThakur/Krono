@@ -17,6 +17,9 @@ interface ContestRepository {
     suspend fun getActiveReminders(): List<Contest>
     /** Applies a new lead time to every pending reminder and re-arms the alarms. */
     suspend fun updateReminderLeadTime(minutesBefore: Int)
+    val autoRemindPlatforms: Flow<Set<Platform>>
+    /** Turns reminders on (or off) for every upcoming contest on [platform], including ones not announced yet. */
+    suspend fun setAutoRemind(platform: Platform, enabled: Boolean)
 }
 
 interface ProfileRepository {
@@ -26,7 +29,12 @@ interface ProfileRepository {
     suspend fun deleteProfile(id: String)
     suspend fun updateProfileOrder(profiles: List<Profile>)
     suspend fun getLeetCodePotd(): Result<Potd?>
-    suspend fun getRatingHistory(profile: Profile): Result<List<RatingPoint>?>
+    /** Moves a profile to the front; its tier colours the app. */
+    suspend fun makeMain(id: String)
+    /** Cached rating history of anyone tracked. null until it has been fetched once. */
+    fun observeHistory(platform: Platform, username: String): Flow<List<RatingPoint>?>
+    /** True when any profile is older than [maxAgeMs] or has no history yet. */
+    suspend fun needsRefresh(maxAgeMs: Long): Boolean
 }
 
 interface RivalRepository {
@@ -35,6 +43,7 @@ interface RivalRepository {
     suspend fun addRival(platform: Platform, handle: String): Result<Rival>
     suspend fun deleteRival(id: String)
     suspend fun refreshRivals(): Result<Unit>
+    suspend fun needsRefresh(maxAgeMs: Long): Boolean
 }
 
 interface StreakRepository {

@@ -1,10 +1,13 @@
 package com.meet11.krono.data.remote
 
+import com.meet11.krono.data.local.RatingHistoryStore
 import com.meet11.krono.data.local.dao.ProfileDao
 import com.meet11.krono.data.local.entity.ProfileEntity
+import com.meet11.krono.data.preferences.SolveLog
 import com.meet11.krono.data.remote.api.*
 import com.meet11.krono.data.repository.ProfileRepositoryImpl
 import com.meet11.krono.domain.model.Platform
+import com.meet11.krono.domain.model.RatingPoint
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -31,11 +34,13 @@ class ProfileFetchReliabilityTest {
     private var graphQlError = false
     private var missingSolved = false
     private var failAtCoder = false
+    @Volatile private var whileFetching: (() -> Unit)? = null
 
     @Before fun setup() {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.requestUrl!!.encodedPath
+                synchronized(this) { whileFetching?.also { whileFetching = null } }?.invoke()
                 fun json(body: String) = MockResponse().setHeader("Content-Type", "application/json").setBody(body)
                 return when {
                     path.endsWith("user.info") -> {
@@ -96,8 +101,10 @@ class ProfileFetchReliabilityTest {
             problemsSolved = 500, totalContests = 25, totalSubmissions = 900, badges = "imported", displayOrder = 3)
         val good = old.copy(id = "codeforces-good", username = "good", displayOrder = 1)
         val dao = MemoryProfiles(listOf(old, good))
+        val histories = MemoryHistories()
+        val solves = MemorySolves()
         failHandle = "failing"
-        val result = ProfileRepositoryImpl(dao, fetcher, leetcode).refreshProfiles()
+        val result = ProfileRepositoryImpl(dao, fetcher, leetcode, histories, solves).refreshProfiles()
         assertTrue(result.isFailure)
         assertEquals(old, dao.rows[old.id])
         val updated = dao.rows.getValue(good.id)
@@ -106,6 +113,35 @@ class ProfileFetchReliabilityTest {
         assertEquals(1, updated.displayOrder)
         assertEquals(900, updated.totalSubmissions)
         assertEquals("imported", updated.badges)
+        // Only the profile that answered gets a history and counted solves.
+        assertEquals(setOf("codeforces/good"), histories.saved.keys)
+        assertEquals(setOf(good.id), solves.merged.keys)
+    }
+
+    @Test fun `changes made while a refresh is running are kept`() = runBlocking {
+        val gone = ProfileEntity("codeforces-gone", "codeforces", "gone", displayOrder = 0)
+        val moved = ProfileEntity("codeforces-moved", "codeforces", "moved", displayOrder = 1)
+        val dao = MemoryProfiles(listOf(gone, moved))
+        val solves = MemorySolves()
+        val repository = ProfileRepositoryImpl(dao, fetcher, leetcode, MemoryHistories(), solves)
+        // Runs once the first answer is on its way, long after the refresh read who there is.
+        whileFetching = {
+            runBlocking {
+                repository.deleteProfile(gone.id)
+                dao.upsertProfile(moved.copy(displayOrder = 7))
+            }
+        }
+        assertTrue(repository.refreshProfiles().isSuccess)
+        assertEquals(setOf(moved.id), dao.rows.keys)
+        assertEquals(7, dao.rows.getValue(moved.id).displayOrder)
+        assertEquals(1700, dao.rows.getValue(moved.id).rating)
+        assertEquals(setOf(moved.id), solves.merged.keys)
+    }
+
+    @Test fun `AtCoder practice sets that never end are recognised`() {
+        fun contest(hours: Long) = com.meet11.krono.data.remote.dto.AtCoderContestDto("x", 0, hours * 3600, "X")
+        assertTrue(contest(36_500L * 24).isPermanent)
+        assertFalse(contest(10L * 24).isPermanent)
     }
 
     @Test fun `unrated LeetCode profile remains valid`() = runBlocking {
@@ -144,6 +180,19 @@ class ProfileFetchReliabilityTest {
         val error = runCatching { fetcher.fetch(Platform.CODECHEF, "sample") }.exceptionOrNull()
         assertTrue(error is IllegalStateException)
         assertFalse(error is UserNotFoundException)
+    }
+
+    private class MemoryHistories : RatingHistoryStore {
+        val saved = mutableMapOf<String, List<RatingPoint>>()
+        override fun observe(platform: Platform, username: String) = flowOf(saved["${platform.id}/$username"])
+        override suspend fun has(platform: Platform, username: String) = "${platform.id}/$username" in saved
+        override suspend fun save(platform: Platform, username: String, points: List<RatingPoint>) { saved["${platform.id}/$username"] = points }
+    }
+
+    private class MemorySolves : SolveLog {
+        val merged = mutableMapOf<String, Map<String, Int>>()
+        override suspend fun mergeAutoSolves(sourceId: String, days: Map<String, Int>, oldestDay: String) { merged[sourceId] = days }
+        override suspend fun removeAutoSource(sourceId: String) { merged.remove(sourceId) }
     }
 
     private class MemoryProfiles(initial: List<ProfileEntity>) : ProfileDao {

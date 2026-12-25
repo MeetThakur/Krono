@@ -36,6 +36,40 @@
             android:exported="false" />
 
         <receiver
+            android:name=".widget.CardWidget"
+            android:exported="false"
+            android:label="@string/widget_card_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_card" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.ContestsWidget"
+            android:exported="false"
+            android:label="@string/widget_contests_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_contests" />
+        </receiver>
+
+        <!-- Opened by the launcher when a profile card is placed or edited. -->
+        <activity
+            android:name=".widget.CardWidgetSetup"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:theme="@style/Theme.Krono">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <receiver
             android:name=".worker.BootReceiver"
             android:exported="false">
             <intent-filter>
@@ -43,6 +77,17 @@
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
+
+        <!-- Hands a shared card's image to the app the user picks, and nothing else. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.share"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/share_paths" />
+        </provider>
 
         <!-- Disable default WorkManager initializer to use Hilt's WorkerFactory -->
         <provider

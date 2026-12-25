@@ -80,7 +80,10 @@ class KronoTimeFormatter(context: Context) {
     private val is24h = DateFormat.is24HourFormat(context)
     private val timeFmt = DateTimeFormatter.ofPattern(if (is24h) "HH:mm" else "h:mm a", locale)
     private val dateFmt = DateTimeFormatter.ofPattern("EEE d MMM", locale)
-    private val headerFmt = DateTimeFormatter.ofPattern("EEEE, d MMMM", locale)
+    private val headerFmt = DateTimeFormatter.ofPattern("EEEE d MMMM", locale)
+    private val longWeekdayFmt = DateTimeFormatter.ofPattern("EEEE", locale)
+    private val weekdayFmt = DateTimeFormatter.ofPattern("EEE", locale)
+    private val longDateFmt = DateTimeFormatter.ofPattern("d MMM yyyy", locale)
     private val monthYearFmt = DateTimeFormatter.ofPattern("MMM yyyy", locale)
 
     fun time(ms: Long): String = timeFmt.format(Instant.ofEpochMilli(ms).atZone(zone))
@@ -96,7 +99,23 @@ class KronoTimeFormatter(context: Context) {
         }
     }
 
-    fun dayAndTime(ms: Long): String = "${relativeDay(ms)} · ${time(ms)}"
+    /** "8:05 PM to 10:20 PM", with the day spelled out when the end falls on another date. */
+    fun timeRange(start: Long, end: Long): String {
+        val sameDay = date(start) == date(end) || end - start < 12 * 3_600_000L
+        return if (sameDay) "${time(start)} to ${time(end)}" else "${time(start)} to ${relativeDay(end)}, ${time(end)}"
+    }
+
+    fun date(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
+
+    fun weekday(day: LocalDate): String = longWeekdayFmt.format(day)
+
+    fun weekdayShort(day: LocalDate): String = weekdayFmt.format(day)
+
+    fun fullDay(day: LocalDate): String = headerFmt.format(day)
+
+    fun dayMonthYear(ms: Long): String = longDateFmt.format(Instant.ofEpochMilli(ms).atZone(zone))
+
+    fun dayAndTime(ms: Long): String = "${relativeDay(ms)}, ${time(ms)}"
 
     fun header(ms: Long = System.currentTimeMillis()): String =
         headerFmt.format(Instant.ofEpochMilli(ms).atZone(zone))

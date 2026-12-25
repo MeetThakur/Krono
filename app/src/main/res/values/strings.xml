@@ -1,3 +1,7 @@
 <resources>
   <string name="app_name">Krono</string>
+  <string name="widget_card_name">Profile card</string>
+  <string name="widget_card_description">Your rating, tier and graph on one judge.</string>
+  <string name="widget_contests_name">Up next</string>
+  <string name="widget_contests_description">The next contests on every judge, and your streak.</string>
 </resources>

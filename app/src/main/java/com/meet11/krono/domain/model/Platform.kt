@@ -1,30 +1,20 @@
 package com.meet11.krono.domain.model
 
-import androidx.compose.ui.graphics.Color
-import com.meet11.krono.core.theme.PlatformAtCoder
-import com.meet11.krono.core.theme.PlatformCodeChef
-import com.meet11.krono.core.theme.PlatformCodeforces
-import com.meet11.krono.core.theme.PlatformCodingNinjas
-import com.meet11.krono.core.theme.PlatformGeeksforGeeks
-import com.meet11.krono.core.theme.PlatformHackerRank
-import com.meet11.krono.core.theme.PlatformLeetCode
-import com.meet11.krono.core.theme.PlatformTopCoder
 
 enum class Platform(
     val id: String,
     val displayName: String,
     val shortCode: String,
-    val brandColor: Color,
     val profileUrlPrefix: String? = null
 ) {
-    CODEFORCES("codeforces", "Codeforces", "CF", PlatformCodeforces, "https://codeforces.com/profile/"),
-    LEETCODE("leetcode", "LeetCode", "LC", PlatformLeetCode, "https://leetcode.com/u/"),
-    CODECHEF("codechef", "CodeChef", "CC", PlatformCodeChef, "https://www.codechef.com/users/"),
-    ATCODER("atcoder", "AtCoder", "AC", PlatformAtCoder, "https://atcoder.jp/users/"),
-    GEEKSFORGEEKS("geeksforgeeks", "GeeksforGeeks", "GFG", PlatformGeeksforGeeks),
-    HACKERRANK("hackerrank", "HackerRank", "HR", PlatformHackerRank),
-    TOPCODER("topcoder", "TopCoder", "TC", PlatformTopCoder),
-    CODINGNINJAS("codingninjas", "CodingNinjas", "CN", PlatformCodingNinjas);
+    CODEFORCES("codeforces", "Codeforces", "CF", "https://codeforces.com/profile/"),
+    LEETCODE("leetcode", "LeetCode", "LC", "https://leetcode.com/u/"),
+    CODECHEF("codechef", "CodeChef", "CC", "https://www.codechef.com/users/"),
+    ATCODER("atcoder", "AtCoder", "AC", "https://atcoder.jp/users/"),
+    GEEKSFORGEEKS("geeksforgeeks", "GeeksforGeeks", "GFG"),
+    HACKERRANK("hackerrank", "HackerRank", "HR"),
+    TOPCODER("topcoder", "TopCoder", "TC"),
+    CODINGNINJAS("codingninjas", "CodingNinjas", "CN");
 
     fun profileUrl(handle: String): String? = profileUrlPrefix?.let { it + handle }
 

@@ -23,5 +23,9 @@ data class DailyGoal(
     val targetProblems: Int,
     val solvedToday: Int,
     val isCompleted: Boolean,
-    val progressRatio: Float
+    val progressRatio: Float,
+    /** Every active day, manual and judge-counted together. */
+    val history: Map<java.time.LocalDate, Int> = emptyMap(),
+    /** How many of today's solves came from connected judges rather than the Log button. */
+    val countedToday: Int = 0
 )

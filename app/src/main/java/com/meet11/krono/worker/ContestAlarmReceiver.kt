@@ -61,9 +61,9 @@ class ContestAlarmReceiver : BroadcastReceiver() {
         val lead = if (minutesLeft >= 60 && minutesLeft % 60 == 0) "${minutesLeft / 60}h" else "$minutesLeft min"
         val notification = NotificationCompat.Builder(context, KronoApplication.CHANNEL_CONTEST_REMINDERS)
             .setSmallIcon(R.drawable.ic_stat_krono)
-            .setColor(0xFF0B0B0C.toInt())
+            .setColor(0xFF1E3BE0.toInt())
             .setContentTitle(contestName)
-            .setContentText("$platformName · starts in $lead")
+            .setContentText("Starts in $lead on $platformName")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_EVENT)
             .setAutoCancel(true)

@@ -29,14 +29,26 @@ data class AtCoderContestDto(
     @SerialName("duration_second") val durationSecond: Long,
     val title: String,
     @SerialName("rate_change") val rateChange: String? = null
-)
+) {
+    /** Practice sets and tutorials are listed as contests that run for a century. */
+    val isPermanent: Boolean get() = durationSecond > 365L * 24 * 60 * 60
+}
 
 @Serializable
 data class AtCoderHistoryDto(
     @SerialName("IsRated") val isRated: Boolean = false,
     @SerialName("NewRating") val newRating: Int = 0,
     @SerialName("ContestName") val contestName: String = "",
+    @SerialName("ContestScreenName") val contestScreenName: String = "",
+    @SerialName("Place") val place: Int? = null,
     @SerialName("EndTime") val endTime: String = ""
+)
+
+@Serializable
+data class AtCoderSubmissionDto(
+    @SerialName("epoch_second") val epochSecond: Long,
+    @SerialName("problem_id") val problemId: String,
+    val result: String = ""
 )
 
 @Serializable

@@ -1,141 +1,102 @@
 package com.meet11.krono.core.theme
 
-import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.LinearGradientShader
+import androidx.compose.ui.graphics.Shader
+import androidx.compose.ui.graphics.ShaderBrush
+import com.meet11.krono.domain.model.Platform
 
-// ── Platform brand colors ────────────────────────────────────────────────
-val PlatformCodeforces = Color(0xFF3B82F6)
-val PlatformLeetCode = Color(0xFFFFA116)
-val PlatformCodeChef = Color(0xFFB0773F)
-val PlatformAtCoder = Color(0xFF9CA3AF)
-val PlatformGeeksforGeeks = Color(0xFF2F8D46)
-val PlatformHackerRank = Color(0xFF1BA94C)
-val PlatformTopCoder = Color(0xFF29A8DF)
-val PlatformCodingNinjas = Color(0xFFE3602B)
+/** One judge's card: a soft vertical gradient, the text on it, the glow under it and a second line colour for a rival. */
+@Immutable
+data class JudgeColors(val top: Color, val bottom: Color, val on: Color, val shadow: Color, val rival: Color) {
+    /** Raised spots on the card: the logo tile and the rating change. */
+    val chip: Color get() = Color.White.copy(alpha = if (darkText) 0.45f else 0.18f)
+    val darkText: Boolean get() = on != Color.White
+    val brush: Brush get() = SoftGradient(top, bottom)
+}
 
-// ── Semantic signal colors (shared by both themes) ──────────────────────
-val SignalLive = Color(0xFFFF6B4A)
-val SignalSuccess = Color(0xFF34C77B)
-val SignalWarning = Color(0xFFFFB224)
+/** Top to bottom with a slight drift to the right (165 degrees), at any size. */
+private data class SoftGradient(val from: Color, val to: Color) : ShaderBrush() {
+    override fun createShader(size: Size): Shader {
+        val half = (size.width * DX + size.height * DY) / 2
+        return LinearGradientShader(
+            Offset(size.width / 2 - DX * half, size.height / 2 - DY * half),
+            Offset(size.width / 2 + DX * half, size.height / 2 + DY * half),
+            listOf(from, to)
+        )
+    }
 
-/**
- * Accent palettes. `fill` is used for solid surfaces (buttons, rings, indicators)
- * with [onFill] content on top. `inkOnLight` is a darker variant of the same hue that
- * stays legible as text/icon color on light backgrounds.
- *
- * Enum names are persisted in DataStore — never rename existing entries.
- */
-enum class ThemePaletteSeed(
-    val displayName: String,
-    val fill: Color,
-    val onFill: Color,
-    val inkOnLight: Color
-) {
-    VOLT("Volt", Color(0xFFD4FF3F), Color(0xFF0B0B0C), Color(0xFF5B7A00)),
-    AMBER("Ember", Color(0xFFFF7A3D), Color(0xFF0B0B0C), Color(0xFFC2410C)),
-    BLUE("Ice", Color(0xFF7CC4FF), Color(0xFF0B0B0C), Color(0xFF1D6FB8)),
-    VIOLET("Iris", Color(0xFFB4A0FF), Color(0xFF0B0B0C), Color(0xFF6D4FE0)),
-    ROSE("Rose", Color(0xFFFF7EA8), Color(0xFF0B0B0C), Color(0xFFC72C62)),
-    EMERALD("Mint", Color(0xFF5EE6B0), Color(0xFF0B0B0C), Color(0xFF0E8A5F)),
-    MONOCHROME("Mono", Color(0xFFF4F4F5), Color(0xFF0B0B0C), Color(0xFF0B0B0C));
+    private companion object {
+        const val DX = 0.259f
+        const val DY = 0.966f
+    }
 }
 
 /**
- * Krono's own token set ("pebble" identity): cream/navy canvas, a bold outline on every
- * card, and four pastel fills (butter, sky, mint, coral) that always carry dark ink.
+ * The page is warm paper and ink. Colour belongs to the judges: their cards and their logos. [good], [bad] and
+ * [warn] are for rating changes and problems.
  */
 @Immutable
 data class KronoColors(
     val isDark: Boolean,
     val background: Color,
+    /** White boxes, sheets and the navigation bar. */
     val surface: Color,
-    val surfaceRaised: Color,
-    val surfaceSunken: Color,
-    /** Soft divider / hairline. */
-    val line: Color,
-    /** The bold 3dp outline drawn around cards, chips and buttons. */
-    val lineStrong: Color,
-    val textPrimary: Color,
-    val textSecondary: Color,
-    val textTertiary: Color,
-    /** Solid accent fill (butter). */
-    val accent: Color,
-    /** Content color on top of [accent] and every pastel. */
-    val onAccent: Color,
-    val accentInk: Color,
-    val inverse: Color,
-    val onInverse: Color,
-    val butter: Color,
-    val sky: Color,
-    val mint: Color,
-    val coral: Color,
-    /** Hard offset shadow under outlined cards. */
-    val shadow: Color,
-    /** Quiet outline for neutral (untinted) cards. */
-    val edge: Color,
-    /** Content colour on tinted cards: dark ink in light, cream in dark. */
-    val onTint: Color,
-    val live: Color = SignalLive,
-    val success: Color = SignalSuccess,
-    val warning: Color = SignalWarning
+    /** A dent in a surface: text fields, unselected options, empty squares. */
+    val well: Color,
+    val ink: Color,
+    val inkSoft: Color,
+    val inkFaint: Color,
+    val good: Color,
+    val bad: Color,
+    val warn: Color
 ) {
-    val outline: Color get() = lineStrong
-    /** Dark ink that sits on pastel fills in both themes. */
-    val ink: Color get() = onAccent
+    fun judge(platform: Platform): JudgeColors = when (platform) {
+        Platform.CODEFORCES -> Codeforces
+        Platform.LEETCODE -> LeetCode
+        Platform.CODECHEF -> CodeChef
+        Platform.ATCODER -> AtCoder
+        else -> Other
+    }
 }
 
-private val Ink = Color(0xFF1D2233)
-private val NavyInk = Color(0xFF101624)
+private val Ink = Color(0xFF17140F)
 
-@Suppress("UNUSED_PARAMETER")
-fun kronoDarkColors(palette: ThemePaletteSeed = ThemePaletteSeed.VOLT) = KronoColors(
-    isDark = true,
-    background = NavyInk,
-    surface = Color(0xFF172037),
-    surfaceRaised = Color(0xFF212B48),
-    surfaceSunken = Color(0xFF0C1220),
-    line = Color(0xFF2A3553),
-    lineStrong = Color(0xFF47537E),
-    textPrimary = Color(0xFFF4EEDC),
-    textSecondary = Color(0xFFB7BED0),
-    textTertiary = Color(0xFF9AA4BD),
-    accent = Color(0xFFFFD66B),
-    onAccent = NavyInk,
-    accentInk = Color(0xFFFFD66B),
-    inverse = Color(0xFFF4EEDC),
-    onInverse = NavyInk,
-    butter = Color(0xFFFFD66B),
-    sky = Color(0xFF8EC5F0),
-    mint = Color(0xFF7FD6A8),
-    coral = Color(0xFFFF8F73),
-    shadow = Color(0xFF05080F),
-    edge = Color(0xFF34406A),
-    onTint = Color(0xFFF4EEDC),
-    live = Color(0xFFFF8F73)
+private val Codeforces = JudgeColors(Color(0xFF4A5BF2), Color(0xFF2F3FD6), Color.White, Color(0xFF2F3FD6), Color(0xFFFFDC7A))
+private val LeetCode = JudgeColors(Color(0xFFFFCB45), Color(0xFFFBB417), Ink, Color(0xFFD69200), Color(0xFF2F35C8))
+private val CodeChef = JudgeColors(Color(0xFFFF8A5E), Color(0xFFF2683A), Ink, Color(0xFFD65424), Color(0xFF2A2C9E))
+private val AtCoder = JudgeColors(Color(0xFF6ADBB0), Color(0xFF3FC395), Ink, Color(0xFF1E966C), Color(0xFF3432BE))
+private val Other = JudgeColors(Color(0xFF6B655A), Color(0xFF4C473E), Color.White, Color(0xFF4C473E), Color(0xFFFFDC7A))
+
+val LightColors = KronoColors(
+    isDark = false,
+    background = Color(0xFFF4F2EE),
+    surface = Color(0xFFFFFFFF),
+    well = Color(0xFFEFECE6),
+    ink = Ink,
+    inkSoft = Color(0xFF5D574D),
+    inkFaint = Color(0xFF6E675B),
+    good = Color(0xFF0E7A48),
+    bad = Color(0xFFC0421A),
+    warn = Color(0xFF8A4A00)
 )
 
-@Suppress("UNUSED_PARAMETER")
-fun kronoLightColors(palette: ThemePaletteSeed = ThemePaletteSeed.VOLT) = KronoColors(
-    isDark = false,
-    background = Color(0xFFFFF8E7),
-    surface = Color(0xFFFFFFFF),
-    surfaceRaised = Color(0xFFFFFFFF),
-    surfaceSunken = Color(0xFFF3EBD3),
-    line = Color(0xFFF3EBD3),
-    lineStrong = Ink,
-    textPrimary = Ink,
-    textSecondary = Color(0xFF6B7186),
-    textTertiary = Color(0xFF8E93A6),
-    accent = Color(0xFFFFD66B),
-    onAccent = Ink,
-    accentInk = Ink,
-    inverse = Ink,
-    onInverse = Color(0xFFFFF8E7),
-    butter = Color(0xFFFFD66B),
-    sky = Color(0xFFBFE3FA),
-    mint = Color(0xFFC9F0DA),
-    coral = Color(0xFFFFB3A0),
-    shadow = Ink,
-    edge = Ink,
-    onTint = Ink
+val DarkColors = KronoColors(
+    isDark = true,
+    background = Color(0xFF131210),
+    surface = Color(0xFF211F1B),
+    well = Color(0xFF312E28),
+    ink = Color(0xFFFBF8F1),
+    inkSoft = Color(0xFFB9B2A4),
+    inkFaint = Color(0xFFA19A8C),
+    good = Color(0xFF5FD39A),
+    bad = Color(0xFFFF9A70),
+    warn = Color(0xFFFFC069)
 )

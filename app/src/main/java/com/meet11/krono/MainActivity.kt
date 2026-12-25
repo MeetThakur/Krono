@@ -1,5 +1,6 @@
 package com.meet11.krono
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -15,6 +16,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meet11.krono.core.theme.Krono
@@ -23,6 +26,7 @@ import com.meet11.krono.data.preferences.PreferencesManager
 import com.meet11.krono.data.preferences.ThemeMode
 import com.meet11.krono.data.preferences.ThemeSettings
 import com.meet11.krono.presentation.navigation.KronoApp
+import com.meet11.krono.widget.WidgetUpdater
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -35,11 +39,16 @@ class MainActivity : ComponentActivity() {
     @Volatile
     private var themeReady = false
 
+    /** Where a tapped widget wants to go, until the app has gone there. */
+    private var widgetTarget by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Keep the system splash until DataStore answers, so there's no blank/wrong-theme frame.
         installSplashScreen().setKeepOnScreenCondition { !themeReady }
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // A recreated activity still holds the intent it was first opened with; that tap has been dealt with.
+        if (savedInstanceState == null) widgetTarget = intent.getStringExtra(WidgetUpdater.EXTRA_OPEN)
         setContent {
             // null until DataStore answers (a few ms) — avoids flashing the wrong theme on cold start.
             val settings: ThemeSettings? by preferencesManager.themeSettings
@@ -58,10 +67,15 @@ class MainActivity : ComponentActivity() {
                     Box(Modifier.fillMaxSize().background(Krono.colors.background))
                 } else {
                     SideEffect { themeReady = true }
-                    KronoApp()
+                    KronoApp(widgetTarget, onOpened = { widgetTarget = null })
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra(WidgetUpdater.EXTRA_OPEN)?.let { widgetTarget = it }
     }
 
     @Composable

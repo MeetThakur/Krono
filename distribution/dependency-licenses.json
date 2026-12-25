@@ -40,14 +40,24 @@
     "pom": "https://dl.google.com/dl/android/maven2/androidx/annotation/annotation-experimental/1.4.1/annotation-experimental-1.4.1.pom"
   },
   {
-    "coordinate": "androidx.annotation:annotation-jvm:1.8.1",
+    "coordinate": "androidx.annotation:annotation-jvm:1.9.1",
     "licenses": [
       {
         "name": "The Apache Software License, Version 2.0",
         "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
       }
     ],
-    "pom": "https://dl.google.com/dl/android/maven2/androidx/annotation/annotation-jvm/1.8.1/annotation-jvm-1.8.1.pom"
+    "pom": "https://dl.google.com/dl/android/maven2/androidx/annotation/annotation-jvm/1.9.1/annotation-jvm-1.9.1.pom"
+  },
+  {
+    "coordinate": "androidx.appcompat:appcompat-resources:1.7.0",
+    "licenses": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "pom": "https://dl.google.com/dl/android/maven2/androidx/appcompat/appcompat-resources/1.7.0/appcompat-resources-1.7.0.pom"
   },
   {
     "coordinate": "androidx.arch.core:core-common:2.2.0",
@@ -150,16 +160,6 @@
     "pom": "https://dl.google.com/dl/android/maven2/androidx/compose/material3/material3-android/1.3.1/material3-android-1.3.1.pom"
   },
   {
-    "coordinate": "androidx.compose.material3:material3-window-size-class-android:1.3.1",
-    "licenses": [
-      {
-        "name": "The Apache Software License, Version 2.0",
-        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
-      }
-    ],
-    "pom": "https://dl.google.com/dl/android/maven2/androidx/compose/material3/material3-window-size-class-android/1.3.1/material3-window-size-class-android-1.3.1.pom"
-  },
-  {
     "coordinate": "androidx.compose.material:material-icons-core-android:1.7.8",
     "licenses": [
       {
@@ -168,16 +168,6 @@
       }
     ],
     "pom": "https://dl.google.com/dl/android/maven2/androidx/compose/material/material-icons-core-android/1.7.8/material-icons-core-android-1.7.8.pom"
-  },
-  {
-    "coordinate": "androidx.compose.material:material-icons-extended-android:1.7.8",
-    "licenses": [
-      {
-        "name": "The Apache Software License, Version 2.0",
-        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
-      }
-    ],
-    "pom": "https://dl.google.com/dl/android/maven2/androidx/compose/material/material-icons-extended-android/1.7.8/material-icons-extended-android-1.7.8.pom"
   },
   {
     "coordinate": "androidx.compose.material:material-ripple-android:1.7.8",
@@ -428,6 +418,16 @@
       }
     ],
     "pom": "https://dl.google.com/dl/android/maven2/androidx/emoji2/emoji2/1.3.0/emoji2-1.3.0.pom"
+  },
+  {
+    "coordinate": "androidx.exifinterface:exifinterface:1.3.7",
+    "licenses": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "pom": "https://dl.google.com/dl/android/maven2/androidx/exifinterface/exifinterface/1.3.7/exifinterface-1.3.7.pom"
   },
   {
     "coordinate": "androidx.fragment:fragment:1.5.1",
@@ -710,14 +710,14 @@
     "pom": "https://dl.google.com/dl/android/maven2/androidx/navigation/navigation-runtime/2.8.7/navigation-runtime-2.8.7.pom"
   },
   {
-    "coordinate": "androidx.profileinstaller:profileinstaller:1.4.0",
+    "coordinate": "androidx.profileinstaller:profileinstaller:1.4.1",
     "licenses": [
       {
         "name": "The Apache Software License, Version 2.0",
         "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
       }
     ],
-    "pom": "https://dl.google.com/dl/android/maven2/androidx/profileinstaller/profileinstaller/1.4.0/profileinstaller-1.4.0.pom"
+    "pom": "https://dl.google.com/dl/android/maven2/androidx/profileinstaller/profileinstaller/1.4.1/profileinstaller-1.4.1.pom"
   },
   {
     "coordinate": "androidx.room:room-common:2.6.1",
@@ -820,6 +820,26 @@
     "pom": "https://dl.google.com/dl/android/maven2/androidx/tracing/tracing/1.2.0/tracing-1.2.0.pom"
   },
   {
+    "coordinate": "androidx.vectordrawable:vectordrawable-animated:1.1.0",
+    "licenses": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "pom": "https://dl.google.com/dl/android/maven2/androidx/vectordrawable/vectordrawable-animated/1.1.0/vectordrawable-animated-1.1.0.pom"
+  },
+  {
+    "coordinate": "androidx.vectordrawable:vectordrawable:1.1.0",
+    "licenses": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "pom": "https://dl.google.com/dl/android/maven2/androidx/vectordrawable/vectordrawable/1.1.0/vectordrawable-1.1.0.pom"
+  },
+  {
     "coordinate": "androidx.versionedparcelable:versionedparcelable:1.1.1",
     "licenses": [
       {
@@ -840,16 +860,6 @@
     "pom": "https://dl.google.com/dl/android/maven2/androidx/viewpager/viewpager/1.0.0/viewpager-1.0.0.pom"
   },
   {
-    "coordinate": "androidx.window:window:1.0.0",
-    "licenses": [
-      {
-        "name": "The Apache Software License, Version 2.0",
-        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
-      }
-    ],
-    "pom": "https://dl.google.com/dl/android/maven2/androidx/window/window/1.0.0/window-1.0.0.pom"
-  },
-  {
     "coordinate": "androidx.work:work-runtime-ktx:2.10.0",
     "licenses": [
       {
@@ -868,6 +878,16 @@
       }
     ],
     "pom": "https://dl.google.com/dl/android/maven2/androidx/work/work-runtime/2.10.0/work-runtime-2.10.0.pom"
+  },
+  {
+    "coordinate": "com.google.accompanist:accompanist-drawablepainter:0.36.0",
+    "licenses": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "pom": "https://repo.maven.apache.org/maven2/com/google/accompanist/accompanist-drawablepainter/0.36.0/accompanist-drawablepainter-0.36.0.pom"
   },
   {
     "coordinate": "com.google.code.findbugs:jsr305:3.0.2",
@@ -951,14 +971,14 @@
     "pom": "https://repo.maven.apache.org/maven2/com/squareup/okhttp3/okhttp/4.12.0/okhttp-4.12.0.pom"
   },
   {
-    "coordinate": "com.squareup.okio:okio-jvm:3.6.0",
+    "coordinate": "com.squareup.okio:okio-jvm:3.10.2",
     "licenses": [
       {
         "name": "The Apache Software License, Version 2.0",
         "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
       }
     ],
-    "pom": "https://repo.maven.apache.org/maven2/com/squareup/okio/okio-jvm/3.6.0/okio-jvm-3.6.0.pom"
+    "pom": "https://repo.maven.apache.org/maven2/com/squareup/okio/okio-jvm/3.10.2/okio-jvm-3.10.2.pom"
   },
   {
     "coordinate": "com.squareup.retrofit2:converter-kotlinx-serialization:2.11.0",
@@ -979,6 +999,66 @@
       }
     ],
     "pom": "https://repo.maven.apache.org/maven2/com/squareup/retrofit2/retrofit/2.11.0/retrofit-2.11.0.pom"
+  },
+  {
+    "coordinate": "io.coil-kt.coil3:coil-android:3.1.0",
+    "licenses": [
+      {
+        "name": "The Apache License, Version 2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "pom": "https://repo.maven.apache.org/maven2/io/coil-kt/coil3/coil-android/3.1.0/coil-android-3.1.0.pom"
+  },
+  {
+    "coordinate": "io.coil-kt.coil3:coil-compose-android:3.1.0",
+    "licenses": [
+      {
+        "name": "The Apache License, Version 2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "pom": "https://repo.maven.apache.org/maven2/io/coil-kt/coil3/coil-compose-android/3.1.0/coil-compose-android-3.1.0.pom"
+  },
+  {
+    "coordinate": "io.coil-kt.coil3:coil-compose-core-android:3.1.0",
+    "licenses": [
+      {
+        "name": "The Apache License, Version 2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "pom": "https://repo.maven.apache.org/maven2/io/coil-kt/coil3/coil-compose-core-android/3.1.0/coil-compose-core-android-3.1.0.pom"
+  },
+  {
+    "coordinate": "io.coil-kt.coil3:coil-core-android:3.1.0",
+    "licenses": [
+      {
+        "name": "The Apache License, Version 2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "pom": "https://repo.maven.apache.org/maven2/io/coil-kt/coil3/coil-core-android/3.1.0/coil-core-android-3.1.0.pom"
+  },
+  {
+    "coordinate": "io.coil-kt.coil3:coil-network-core-android:3.1.0",
+    "licenses": [
+      {
+        "name": "The Apache License, Version 2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "pom": "https://repo.maven.apache.org/maven2/io/coil-kt/coil3/coil-network-core-android/3.1.0/coil-network-core-android-3.1.0.pom"
+  },
+  {
+    "coordinate": "io.coil-kt.coil3:coil-network-okhttp-jvm:3.1.0",
+    "licenses": [
+      {
+        "name": "The Apache License, Version 2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "pom": "https://repo.maven.apache.org/maven2/io/coil-kt/coil3/coil-network-okhttp-jvm/3.1.0/coil-network-okhttp-jvm-3.1.0.pom"
   },
   {
     "coordinate": "jakarta.inject:jakarta.inject-api:2.0.1",
@@ -1021,34 +1101,44 @@
     "pom": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-parcelize-runtime/1.9.22/kotlin-parcelize-runtime-1.9.22.pom"
   },
   {
-    "coordinate": "org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.9.10",
+    "coordinate": "org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.22",
     "licenses": [
       {
         "name": "The Apache License, Version 2.0",
         "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
       }
     ],
-    "pom": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib-jdk7/1.9.10/kotlin-stdlib-jdk7-1.9.10.pom"
+    "pom": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib-jdk7/1.8.22/kotlin-stdlib-jdk7-1.8.22.pom"
   },
   {
-    "coordinate": "org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.9.10",
+    "coordinate": "org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.22",
     "licenses": [
       {
         "name": "The Apache License, Version 2.0",
         "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
       }
     ],
-    "pom": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib-jdk8/1.9.10/kotlin-stdlib-jdk8-1.9.10.pom"
+    "pom": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib-jdk8/1.8.22/kotlin-stdlib-jdk8-1.8.22.pom"
   },
   {
-    "coordinate": "org.jetbrains.kotlin:kotlin-stdlib:2.1.0",
+    "coordinate": "org.jetbrains.kotlin:kotlin-stdlib:2.1.10",
     "licenses": [
       {
         "name": "The Apache License, Version 2.0",
         "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
       }
     ],
-    "pom": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.1.0/kotlin-stdlib-2.1.0.pom"
+    "pom": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.1.10/kotlin-stdlib-2.1.10.pom"
+  },
+  {
+    "coordinate": "org.jetbrains.kotlinx:atomicfu-jvm:0.23.2",
+    "licenses": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "pom": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/atomicfu-jvm/0.23.2/atomicfu-jvm-0.23.2.pom"
   },
   {
     "coordinate": "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1",

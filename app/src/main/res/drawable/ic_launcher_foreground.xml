@@ -1,22 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Krono "K" on the butter pebble: ink glyph with a soft offset shadow. -->
+<!-- The deck: a rating card in front, two more waiting behind it. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
-    android:viewportWidth="48"
-    android:viewportHeight="48">
-    <group android:translateX="0" android:translateY="1.6">
-        <path
-            android:fillColor="#33000000"
-            android:strokeColor="#33000000"
-            android:strokeWidth="2.4"
-            android:strokeLineJoin="round"
-            android:pathData="M15.38,13.34 L19.50,13.34 L19.50,23.34 L28.70,13.34 L32.62,13.34 L32.62,16.82 L24.18,23.94 L32.62,31.14 L32.62,34.66 L28.70,34.66 L20.90,26.66 L19.50,27.86 L19.50,34.66 L15.38,34.66 Z" />
-    </group>
-    <path
-        android:fillColor="#1D2233"
-        android:strokeColor="#1D2233"
-        android:strokeWidth="2.4"
-        android:strokeLineJoin="round"
-        android:pathData="M15.38,13.34 L19.50,13.34 L19.50,23.34 L28.70,13.34 L32.62,13.34 L32.62,16.82 L24.18,23.94 L32.62,31.14 L32.62,34.66 L28.70,34.66 L20.90,26.66 L19.50,27.86 L19.50,34.66 L15.38,34.66 Z" />
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#F2683A" android:pathData="M53,39.4h17a7,7 0,0 1,7 7v15.2a7,7 0,0 1,-7 7h-17a7,7 0,0 1,-7 -7v-15.2a7,7 0,0 1,7 -7z" />
+    <path android:fillColor="#FFCB45" android:pathData="M46,36.2h16.5a8,8 0,0 1,8 8v19.6a8,8 0,0 1,-8 8h-16.5a8,8 0,0 1,-8 -8v-19.6a8,8 0,0 1,8 -8z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M39,33h16a9,9 0,0 1,9 9v24a9,9 0,0 1,-9 9h-16a9,9 0,0 1,-9 -9v-24a9,9 0,0 1,9 -9z" />
+    <path android:strokeColor="#2F3FD6" android:strokeWidth="4" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M36,62C39,60 40.5,55 43.5,55S47,58.5 50,57S54,47 58,46" />
 </vector>

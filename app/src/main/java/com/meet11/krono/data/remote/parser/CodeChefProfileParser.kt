@@ -74,15 +74,16 @@ object CodeChefProfileParser {
 
     /**
      * The profile page embeds the rating graph as `"date_versus_rating":{"all":[{...}, ...]}`
-     * (the 1.x app read the same structure). Returns an empty list when it isn't there.
+     * (the 1.x app read the same structure). Empty for someone who has never been rated;
+     * null when the graph can't be found or read, which says nothing about their history.
      */
-    fun parseRatingHistory(html: String): List<CodeChefRatingEntry> {
+    fun parseRatingHistory(html: String): List<CodeChefRatingEntry>? {
         val key = html.indexOf("\"date_versus_rating\"")
-        if (key < 0) return emptyList()
+        if (key < 0) return null
         val all = html.indexOf("\"all\"", key)
-        if (all < 0) return emptyList()
+        if (all < 0) return null
         val start = html.indexOf('[', all)
-        if (start < 0) return emptyList()
+        if (start < 0) return null
         var depth = 0
         var inString = false
         var i = start
@@ -97,9 +98,9 @@ object CodeChefProfileParser {
             }
             i++
         }
-        if (depth != 0) return emptyList()
+        if (depth != 0) return null
         val array = runCatching { historyJson.parseToJsonElement(html.substring(start, i + 1)) }.getOrNull()
-            as? kotlinx.serialization.json.JsonArray ?: return emptyList()
+            as? kotlinx.serialization.json.JsonArray ?: return null
         val zone = java.time.ZoneId.of("Asia/Kolkata")
         val fmt = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
         return array.mapNotNull { el ->
@@ -112,9 +113,15 @@ object CodeChefProfileParser {
                         .atStartOfDay(zone).toInstant().toEpochMilli()
                 }.getOrNull()
                 ?: return@mapNotNull null
-            CodeChefRatingEntry(millis, rating, str("name").orEmpty())
-        }.sortedBy { it.timestampMillis }
+            CodeChefRatingEntry(millis, rating, str("name").orEmpty(), str("code"), str("rank")?.toIntOrNull())
+        }.sortedBy { it.timestampMillis }.takeUnless { it.isEmpty() && array.isNotEmpty() }
     }
 }
 
-data class CodeChefRatingEntry(val timestampMillis: Long, val rating: Int, val contestName: String)
+data class CodeChefRatingEntry(
+    val timestampMillis: Long,
+    val rating: Int,
+    val contestName: String,
+    val code: String? = null,
+    val place: Int? = null
+)

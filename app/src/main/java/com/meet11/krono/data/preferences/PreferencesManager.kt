@@ -7,8 +7,8 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import com.meet11.krono.core.theme.ThemePaletteSeed
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -28,9 +28,7 @@ enum class ThemeMode {
 }
 
 data class ThemeSettings(
-    val mode: ThemeMode = ThemeMode.LIGHT,
-    val palette: ThemePaletteSeed = ThemePaletteSeed.VOLT,
-    val dynamicColor: Boolean = false
+    val mode: ThemeMode = ThemeMode.LIGHT
 )
 
 data class StreakSettings(
@@ -38,19 +36,25 @@ data class StreakSettings(
     val bestStreak: Int = 0,
     val dailyGoal: Int = 2,
     val dailyHistory: Map<String, Int> = emptyMap(),
-    val lastActiveDate: String? = null
+    val lastActiveDate: String? = null,
+    /** Solves counted from judges: profile id to day to count. */
+    val autoHistory: Map<String, Map<String, Int>> = emptyMap()
 )
+
+/** Where solves counted by judges are recorded. */
+interface SolveLog {
+    suspend fun mergeAutoSolves(sourceId: String, days: Map<String, Int>, oldestDay: String)
+    suspend fun removeAutoSource(sourceId: String)
+}
 
 @Singleton
 class PreferencesManager @Inject constructor(
     @ApplicationContext private val context: Context
-) {
+) : SolveLog {
     private val json = Json { ignoreUnknownKeys = true }
 
     companion object {
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
-        val KEY_THEME_PALETTE = stringPreferencesKey("theme_palette")
-        val KEY_DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val KEY_ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val KEY_REMINDER_LEAD_MINUTES = intPreferencesKey("reminder_lead_minutes")
 
@@ -59,6 +63,9 @@ class PreferencesManager @Inject constructor(
         val KEY_BEST_STREAK = intPreferencesKey("best_streak")
         val KEY_DAILY_HISTORY = stringPreferencesKey("daily_history_json")
         val KEY_LAST_ACTIVE_DATE = stringPreferencesKey("last_active_date")
+        val KEY_AUTO_HISTORY = stringPreferencesKey("auto_history_json")
+        val KEY_AUTO_REMIND = stringSetPreferencesKey("auto_remind_platforms")
+        val KEY_REMIND_DECLINED = stringSetPreferencesKey("auto_remind_declined")
         val KEY_LEGACY_IMPORTED = booleanPreferencesKey("legacy_1x_import_done")
         val KEY_LEGACY_ACCOUNTS_IMPORTED = booleanPreferencesKey("legacy_1x_accounts_import_done")
     }
@@ -66,10 +73,7 @@ class PreferencesManager @Inject constructor(
     val themeSettings: Flow<ThemeSettings> = context.dataStore.data.catchIo().map { prefs ->
         val modeStr = prefs[KEY_THEME_MODE] ?: ThemeMode.LIGHT.name
         val mode = runCatching { ThemeMode.valueOf(modeStr) }.getOrDefault(ThemeMode.LIGHT)
-        val paletteStr = prefs[KEY_THEME_PALETTE] ?: ThemePaletteSeed.VOLT.name
-        val palette = runCatching { ThemePaletteSeed.valueOf(paletteStr) }.getOrDefault(ThemePaletteSeed.VOLT)
-        val dynamicColor = prefs[KEY_DYNAMIC_COLOR] ?: false
-        ThemeSettings(mode, palette, dynamicColor)
+        ThemeSettings(mode)
     }
 
     val streakSettings: Flow<StreakSettings> = context.dataStore.data.catchIo().map { prefs ->
@@ -83,7 +87,64 @@ class PreferencesManager @Inject constructor(
         } else {
             emptyMap()
         }
-        StreakSettings(currentStreak, bestStreak, dailyGoal, dailyHistory, lastActiveDate)
+        StreakSettings(
+            currentStreak, bestStreak, dailyGoal, dailyHistory, lastActiveDate,
+            autoHistory = decodeAuto(prefs[KEY_AUTO_HISTORY])
+        )
+    }
+
+    private fun decodeAuto(raw: String?): Map<String, Map<String, Int>> =
+        raw?.let { runCatching { json.decodeFromString<Map<String, Map<String, Int>>>(it) }.getOrNull() }.orEmpty()
+
+    /**
+     * Stores solves a judge reported for [sourceId]. Some judges only return a recent window, so days are merged
+     * and a day's count never goes down.
+     */
+    override suspend fun mergeAutoSolves(sourceId: String, days: Map<String, Int>, oldestDay: String) {
+        context.dataStore.edit { prefs ->
+            val all = decodeAuto(prefs[KEY_AUTO_HISTORY]).toMutableMap()
+            val merged = all[sourceId].orEmpty().toMutableMap()
+            days.forEach { (day, n) -> merged[day] = maxOf(merged[day] ?: 0, n) }
+            merged.keys.removeAll { it < oldestDay }
+            all[sourceId] = merged
+            prefs[KEY_AUTO_HISTORY] = json.encodeToString(all.toMap())
+        }
+    }
+
+    override suspend fun removeAutoSource(sourceId: String) {
+        context.dataStore.edit { prefs ->
+            val all = decodeAuto(prefs[KEY_AUTO_HISTORY])
+            if (sourceId in all) prefs[KEY_AUTO_HISTORY] = json.encodeToString(all - sourceId)
+        }
+    }
+
+    /** Platform ids whose every contest gets a reminder. */
+    val autoRemindPlatforms: Flow<Set<String>> = context.dataStore.data.catchIo()
+        .map { it[KEY_AUTO_REMIND].orEmpty() }.distinctUntilChanged()
+
+    suspend fun setAutoRemind(platformId: String, enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[KEY_AUTO_REMIND].orEmpty()
+            prefs[KEY_AUTO_REMIND] = if (enabled) current + platformId else current - platformId
+        }
+    }
+
+    /** Contests the user switched off by hand; automatic reminders must not switch them back on. */
+    suspend fun declinedReminders(): Set<String> = context.dataStore.data.catchIo().first()[KEY_REMIND_DECLINED].orEmpty()
+
+    suspend fun setReminderDeclined(contestId: String, declined: Boolean) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[KEY_REMIND_DECLINED].orEmpty()
+            prefs[KEY_REMIND_DECLINED] = if (declined) current + contestId else current - contestId
+        }
+    }
+
+    suspend fun retainDeclinedReminders(existingIds: Set<String>) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[KEY_REMIND_DECLINED].orEmpty()
+            val kept = current intersect existingIds
+            if (kept.size != current.size) prefs[KEY_REMIND_DECLINED] = kept
+        }
     }
 
     val isOnboardingCompleted: Flow<Boolean> = context.dataStore.data.map { prefs ->
@@ -101,14 +162,6 @@ class PreferencesManager @Inject constructor(
 
     suspend fun setThemeMode(mode: ThemeMode) {
         context.dataStore.edit { it[KEY_THEME_MODE] = mode.name }
-    }
-
-    suspend fun setThemePalette(palette: ThemePaletteSeed) {
-        context.dataStore.edit { it[KEY_THEME_PALETTE] = palette.name }
-    }
-
-    suspend fun setDynamicColor(enabled: Boolean) {
-        context.dataStore.edit { it[KEY_DYNAMIC_COLOR] = enabled }
     }
 
     suspend fun setOnboardingCompleted(completed: Boolean) {

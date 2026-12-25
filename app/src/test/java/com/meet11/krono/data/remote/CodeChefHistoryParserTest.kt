@@ -2,6 +2,7 @@ package com.meet11.krono.data.remote
 
 import com.meet11.krono.data.remote.parser.CodeChefProfileParser
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -16,7 +17,7 @@ class CodeChefHistoryParserTest {
 
     @Test
     fun parsesEntriesInOrder() {
-        val history = CodeChefProfileParser.parseRatingHistory(page)
+        val history = CodeChefProfileParser.parseRatingHistory(page)!!
         assertEquals(listOf(1423, 1511), history.map { it.rating })
         assertEquals("Starters, \"two\" [Rated]", history[1].contestName)
         assertTrue(history[0].timestampMillis < history[1].timestampMillis)
@@ -25,12 +26,19 @@ class CodeChefHistoryParserTest {
     @Test
     fun fallsBackToYearMonthDay() {
         val html = """"date_versus_rating":{"all":[{"getyear":"2022","getmonth":"1","getday":"2","rating":"1600","name":"X"}]}"""
-        assertEquals(1, CodeChefProfileParser.parseRatingHistory(html).size)
+        assertEquals(1, CodeChefProfileParser.parseRatingHistory(html)!!.size)
     }
 
     @Test
-    fun missingDataGivesEmptyList() {
-        assertTrue(CodeChefProfileParser.parseRatingHistory("<html>nothing here</html>").isEmpty())
-        assertTrue(CodeChefProfileParser.parseRatingHistory("\"date_versus_rating\":{\"all\":[{\"rating\":").isEmpty())
+    fun unreadableDataIsNotAnEmptyHistory() {
+        assertNull(CodeChefProfileParser.parseRatingHistory("<html>nothing here</html>"))
+        assertNull(CodeChefProfileParser.parseRatingHistory("\"date_versus_rating\":{\"all\":[{\"rating\":"))
+        assertNull(CodeChefProfileParser.parseRatingHistory("\"date_versus_rating\":{\"all\":[{\"renamed\":\"1500\"}]}"))
+    }
+
+    @Test
+    fun neverRatedGivesAnEmptyHistory() {
+        val html = "\"date_versus_rating\":{\"all\":[],\"all_old\":[],\"dsa_monday\":[]}"
+        assertEquals(emptyList<Any>(), CodeChefProfileParser.parseRatingHistory(html))
     }
 }

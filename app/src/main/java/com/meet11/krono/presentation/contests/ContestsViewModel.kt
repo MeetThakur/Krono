@@ -5,8 +5,11 @@ import androidx.lifecycle.viewModelScope
 import com.meet11.krono.core.ui.UiMessage
 import com.meet11.krono.core.ui.tickerFlow
 import com.meet11.krono.core.util.toUserMessage
+import com.meet11.krono.data.preferences.PreferencesManager
 import com.meet11.krono.domain.model.Contest
+import com.meet11.krono.domain.model.Overlap
 import com.meet11.krono.domain.model.Platform
+import com.meet11.krono.domain.model.findOverlaps
 import com.meet11.krono.domain.repository.ContestRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
@@ -16,102 +19,95 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 
-enum class SectionKind(val title: String) { LIVE("Live now"), TODAY("Today"), TOMORROW("Tomorrow"), WEEK("This week"), LATER("Later"), PAST("Past") }
-
-data class ContestSection(val kind: SectionKind, val contests: List<Contest>)
+/** Contests that start on the same local date. */
+data class AgendaDay(val date: LocalDate, val contests: List<Contest>)
 
 data class ContestsUiState(
     val isLoaded: Boolean = false,
-    val sections: List<ContestSection> = emptyList(),
-    val totalCount: Int = 0,
-    val countsByPlatform: Map<Platform, Int> = emptyMap(),
-    val selectedPlatform: Platform? = null,
+    val today: LocalDate = LocalDate.now(),
+    val showPast: Boolean = false,
+    /** Empty means every judge. */
+    val filter: Set<Platform> = emptySet(),
+    val live: List<Contest> = emptyList(),
+    val upcoming: List<AgendaDay> = emptyList(),
+    val past: List<AgendaDay> = emptyList(),
+    val overlaps: Map<String, Overlap> = emptyMap(),
+    val leadMinutes: Int = 15,
     val isRefreshing: Boolean = false
-)
+) {
+    val days: List<AgendaDay> get() = if (showPast) past else upcoming
+    fun find(id: String): Contest? =
+        live.firstOrNull { it.id == id } ?: (upcoming + past).firstNotNullOfOrNull { d -> d.contests.firstOrNull { it.id == id } }
+}
+
+private data class Controls(val filter: Set<Platform> = emptySet(), val showPast: Boolean = false, val refreshing: Boolean = false)
 
 @HiltViewModel
 class ContestsViewModel @Inject constructor(
-    private val contestRepository: ContestRepository
+    private val contestRepository: ContestRepository,
+    preferences: PreferencesManager
 ) : ViewModel() {
 
-    private val selectedPlatform = MutableStateFlow<Platform?>(null)
-    private val refreshing = MutableStateFlow(false)
+    private val controls = MutableStateFlow(Controls())
     private val messageChannel = Channel<UiMessage>(Channel.BUFFERED)
     val messages = messageChannel.receiveAsFlow()
 
     val uiState: StateFlow<ContestsUiState> = combine(
         contestRepository.getContests(),
-        selectedPlatform,
-        refreshing,
-        tickerFlow()
-    ) { contests, platform, isRefreshing, now ->
-        val active = contests.filter { !it.isFinishedAt(now) }
-        val visible = active.filter { platform == null || it.platform == platform }.sortedBy { it.startTime }
-
+        controls,
+        tickerFlow(),
+        preferences.reminderLeadMinutes
+    ) { contests, ctl, now, lead ->
         val zone = ZoneId.systemDefault()
-        val today = LocalDate.now(zone)
-        val grouped = visible.groupBy { c ->
-            if (c.isLiveAt(now)) SectionKind.LIVE
-            else when (ChronoUnit.DAYS.between(today, Instant.ofEpochMilli(c.startTime).atZone(zone).toLocalDate())) {
-                0L -> SectionKind.TODAY
-                1L -> SectionKind.TOMORROW
-                in 2L..6L -> SectionKind.WEEK
-                else -> SectionKind.LATER
-            }
-        }
-
-        val past = contests
-            .filter { it.isFinishedAt(now) && (platform == null || it.platform == platform) }
-            .sortedByDescending { it.startTime }
-            .take(30)
+        val shown = contests.filter { ctl.filter.isEmpty() || it.platform in ctl.filter }
+        fun List<Contest>.byDay() = groupBy { Instant.ofEpochMilli(it.startTime).atZone(zone).toLocalDate() }
+            .map { (date, list) -> AgendaDay(date, list) }
 
         ContestsUiState(
             isLoaded = true,
-            sections = SectionKind.entries.mapNotNull { k ->
-                if (k == SectionKind.PAST) past.takeIf { it.isNotEmpty() }?.let { ContestSection(k, it) }
-                else grouped[k]?.let { ContestSection(k, it) }
-            },
-            totalCount = visible.size,
-            countsByPlatform = active.groupingBy { it.platform }.eachCount(),
-            selectedPlatform = platform,
-            isRefreshing = isRefreshing
+            today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate(),
+            showPast = ctl.showPast,
+            filter = ctl.filter,
+            live = shown.filter { it.isLiveAt(now) }.sortedBy { it.effectiveEndTime },
+            upcoming = shown.filter { it.isUpcomingAt(now) }.sortedBy { it.startTime }.byDay(),
+            past = shown.filter { it.isFinishedAt(now) }.sortedByDescending { it.startTime }.byDay(),
+            // Clashes are judged against every contest, even ones the filter hides.
+            overlaps = findOverlaps(contests.filter { !it.isFinishedAt(now) }),
+            leadMinutes = lead,
+            isRefreshing = ctl.refreshing
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ContestsUiState())
 
-    init {
-        refresh(userInitiated = false)
+    fun toggleFilter(platform: Platform) = controls.update {
+        val next = if (platform in it.filter) it.filter - platform else it.filter + platform
+        it.copy(filter = if (next.size == Platform.contestSources.size) emptySet() else next)
     }
 
-    fun selectPlatform(platform: Platform?) {
-        selectedPlatform.value = platform
-    }
+    fun clearFilter() = controls.update { it.copy(filter = emptySet()) }
 
-    fun refresh(userInitiated: Boolean = true) {
-        if (refreshing.value) return
+    fun showPast(past: Boolean) = controls.update { it.copy(showPast = past) }
+
+    fun refresh() {
+        if (controls.value.refreshing) return
         viewModelScope.launch {
-            refreshing.value = userInitiated
+            controls.update { it.copy(refreshing = true) }
             val result = contestRepository.syncContests()
-            refreshing.value = false
-            result.onFailure {
-                if (userInitiated) messageChannel.send(UiMessage(it.toUserMessage("Couldn't refresh contests.")))
-            }
+            controls.update { it.copy(refreshing = false) }
+            result.onFailure { messageChannel.send(UiMessage(it.toUserMessage("Couldn't refresh contests."))) }
         }
     }
 
     fun toggleReminder(contest: Contest) {
         viewModelScope.launch {
-            val enable = !contest.reminderSet
-            val ok = contestRepository.setReminder(contest.id, enable)
-            when {
-                !ok -> messageChannel.send(UiMessage("Couldn't schedule the reminder. Check the start time and reminder settings."))
-                enable -> messageChannel.send(UiMessage("Reminder set for ${contest.name}"))
+            if (!contestRepository.setReminder(contest.id, !contest.reminderSet)) {
+                messageChannel.send(UiMessage("Starts too soon for a reminder"))
             }
         }
     }

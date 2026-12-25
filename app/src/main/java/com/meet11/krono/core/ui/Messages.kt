@@ -1,6 +1,9 @@
 package com.meet11.krono.core.ui
 
 import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -10,7 +13,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import com.meet11.krono.worker.reminderNotificationsAllowed
 import kotlinx.coroutines.launch
@@ -50,12 +55,18 @@ fun CollectMessages(messages: Flow<UiMessage>) {
  * Android 13+. Without this, reminders were scheduled but never displayed.
  */
 @Composable
-fun rememberNotificationGate(): (enabling: Boolean, proceed: () -> Unit) -> Unit {
+fun rememberNotificationGate(onBlocked: () -> Unit = {}): (enabling: Boolean, proceed: () -> Unit) -> Unit {
+    val currentOnBlocked by rememberUpdatedState(onBlocked)
     val context = LocalContext.current
     val host = LocalSnackbarHost.current
     val scope = rememberCoroutineScope()
     val blocked = {
-        scope.launch { host.showSnackbar("Notifications are off. Enable them in Settings before setting a reminder.") }
+        currentOnBlocked()
+        scope.launch {
+            host.currentSnackbarData?.dismiss()
+            val result = host.showSnackbar("Notifications are off for Krono", actionLabel = "Turn on", duration = SnackbarDuration.Long)
+            if (result == SnackbarResult.ActionPerformed) openAppNotificationSettings(context)
+        }
         Unit
     }
     // Survives recomposition between launching the dialog and receiving its result.
@@ -80,5 +91,15 @@ fun rememberNotificationGate(): (enabling: Boolean, proceed: () -> Unit) -> Unit
                 proceed()
             }
         }
+    }
+}
+
+fun openAppNotificationSettings(context: Context) {
+    runCatching {
+        context.startActivity(
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
     }
 }

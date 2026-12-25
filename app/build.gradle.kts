@@ -169,8 +169,6 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
-    implementation(libs.androidx.compose.material3.window.size)
-    implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.navigation.compose)
 
     // Hilt DI
@@ -199,6 +197,9 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
 
+    // Avatars
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
 
     // Debugging / Tooling
     debugImplementation(libs.androidx.compose.ui.tooling)

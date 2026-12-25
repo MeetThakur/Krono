@@ -1,68 +1,82 @@
 package com.meet11.krono.core.theme
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
-import androidx.compose.runtime.Immutable
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.meet11.krono.R
+import kotlinx.coroutines.flow.map
 
-@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
-private fun variable(res: Int, weight: Int) = Font(
-    resId = res,
-    weight = FontWeight(weight),
-    variationSettings = FontVariation.Settings(FontVariation.weight(weight))
+/** Bricolage Grotesque, drawn for the size it's shown at: sturdier when small, tighter and sharper when large. */
+@OptIn(ExperimentalTextApi::class)
+private fun bricolage(opticalSize: Float, vararg weights: Int) = FontFamily(
+    weights.map { w ->
+        Font(
+            R.font.bricolage_grotesque, FontWeight(w),
+            variationSettings = FontVariation.Settings(
+                FontVariation.weight(w), FontVariation.width(100f), FontVariation.Setting("opsz", opticalSize)
+            )
+        )
+    }
 )
 
-/** Rounded display face — titles, buttons, labels and every number. */
-val Grotesk = FontFamily(
-    variable(R.font.fredoka, 400),
-    variable(R.font.fredoka, 500),
-    variable(R.font.fredoka, 600),
-    variable(R.font.fredoka, 700)
+private val Text = bricolage(15f, 450, 550, 650, 700)
+private val Title = bricolage(24f, 750)
+private val Display = bricolage(84f, 760)
+
+private fun text(size: Float, line: Float, weight: Int, tracking: Float = 0f) = TextStyle(
+    fontFamily = Text, fontWeight = FontWeight(weight), fontSize = size.sp, lineHeight = line.sp, letterSpacing = tracking.em
 )
 
-/** Numbers, timers and ratings share the display face. */
-val Mono = Grotesk
-
-private val Body = FontFamily(
-    variable(R.font.nunito, 500),
-    variable(R.font.nunito, 600),
-    variable(R.font.nunito, 700),
-    variable(R.font.nunito, 800)
+private fun title(size: Float, line: Float, tracking: Float) = TextStyle(
+    fontFamily = Title, fontWeight = FontWeight(750), fontSize = size.sp, lineHeight = line.sp, letterSpacing = tracking.em
 )
 
-val Typography = Typography(
-    displayLarge = TextStyle(fontFamily = Grotesk, fontWeight = FontWeight.Bold, fontSize = 52.sp, lineHeight = 56.sp, letterSpacing = (-0.03).em),
-    displayMedium = TextStyle(fontFamily = Grotesk, fontWeight = FontWeight.Bold, fontSize = 42.sp, lineHeight = 46.sp, letterSpacing = (-0.03).em),
-    displaySmall = TextStyle(fontFamily = Grotesk, fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 40.sp, letterSpacing = (-0.025).em),
-    headlineLarge = TextStyle(fontFamily = Grotesk, fontWeight = FontWeight.Bold, fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-0.02).em),
-    headlineMedium = TextStyle(fontFamily = Grotesk, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 32.sp, letterSpacing = (-0.02).em),
-    headlineSmall = TextStyle(fontFamily = Grotesk, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = (-0.015).em),
-    titleLarge = TextStyle(fontFamily = Grotesk, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 26.sp, letterSpacing = (-0.01).em),
-    titleMedium = TextStyle(fontFamily = Grotesk, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp, letterSpacing = (-0.005).em),
-    titleSmall = TextStyle(fontFamily = Grotesk, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp),
-    bodyLarge = TextStyle(fontFamily = Body, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 24.sp),
-    bodyMedium = TextStyle(fontFamily = Body, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp),
-    bodySmall = TextStyle(fontFamily = Body, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp),
-    labelLarge = TextStyle(fontFamily = Grotesk, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp),
-    labelMedium = TextStyle(fontFamily = Grotesk, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp),
-    labelSmall = TextStyle(fontFamily = Grotesk, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 14.sp, letterSpacing = 0.02.em)
+/** Big numbers sit in a box their own height, so spacing around them is what the layout says it is. */
+private fun display(size: Float, tracking: Float) = TextStyle(
+    fontFamily = Display, fontWeight = FontWeight(760), fontSize = size.sp, lineHeight = (size * 0.9f).sp, letterSpacing = tracking.em,
+    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
 )
 
-/** Monospaced readout styles. Tabular figures keep ticking timers from jittering. */
-@Immutable
-object Readout {
-    private val base = TextStyle(fontFamily = Mono, fontFeatureSettings = "tnum")
-    val hero = base.copy(fontWeight = FontWeight.SemiBold, fontSize = 40.sp, lineHeight = 44.sp, letterSpacing = (-0.04).em)
-    val large = base.copy(fontWeight = FontWeight.SemiBold, fontSize = 30.sp, lineHeight = 34.sp, letterSpacing = (-0.03).em)
-    val medium = base.copy(fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 24.sp, letterSpacing = (-0.02).em)
-    val small = base.copy(fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 18.sp)
-    val tiny = base.copy(fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 14.sp, letterSpacing = 0.02.em)
-    /** Small uppercase mono caption, e.g. "NEXT CONTEST". */
-    val caption = base.copy(fontWeight = FontWeight.Medium, fontSize = 10.5.sp, lineHeight = 14.sp, letterSpacing = 0.08.em)
+object KronoType {
+    val screenTitle = title(28f, 34f, -0.03f)
+    val heading = title(24f, 29f, -0.028f)
+    val section = title(19f, 24f, -0.022f)
+    val day = title(17f, 22f, -0.02f)
+    val tier = title(19f, 23f, -0.02f)
+
+    val button = text(16f, 20f, 700)
+    val title = text(16.5f, 20f, 700, -0.015f)
+    val body = text(15.5f, 22f, 450)
+    val label = text(15f, 20f, 650)
+    val meta = text(14f, 18.5f, 550)
+    val small = text(12.5f, 16f, 650)
+
+    val ratingProfile = display(92f, -0.038f)
+    val ratingCard = display(84f, -0.038f)
+    val ratingVersus = display(54f, -0.036f)
+    val stat = title(23f, 26f, -0.035f)
+    val rating = title(19f, 24f, -0.03f)
 }
+
+/** Material components (menus, snackbars, dialogs) read these. */
+val KronoTypography = Typography(
+    titleLarge = KronoType.title,
+    titleMedium = KronoType.title,
+    bodyLarge = KronoType.body,
+    bodyMedium = KronoType.body,
+    bodySmall = KronoType.meta,
+    labelLarge = KronoType.label,
+    labelMedium = KronoType.small,
+    labelSmall = KronoType.small,
+    headlineSmall = KronoType.heading
+)

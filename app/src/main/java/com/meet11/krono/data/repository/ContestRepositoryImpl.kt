@@ -22,10 +22,6 @@ import com.meet11.krono.worker.ReminderScheduler
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.TimeZone
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -62,8 +58,37 @@ class ContestRepositoryImpl @Inject constructor(
         if (fetched.isNotEmpty()) contestDao.upsertContestsPreservingReminders(fetched)
         // Keep the table small: recent past contests stay visible, anything older than the window goes.
         contestDao.deleteOldUnstarredContests(System.currentTimeMillis() - PAST_WINDOW_MS)
+        applyAutoReminders()
         // Foreground refreshes must update alarms too, including changed contest start times.
         reminderScheduler.scheduleAll(getActiveReminders())
+    }
+
+    override val autoRemindPlatforms: Flow<Set<Platform>> =
+        preferencesManager.autoRemindPlatforms.map { ids -> Platform.contestSources.filter { it.id in ids }.toSet() }
+
+    override suspend fun setAutoRemind(platform: Platform, enabled: Boolean) {
+        preferencesManager.setAutoRemind(platform.id, enabled)
+        if (enabled) {
+            applyAutoReminders()
+        } else {
+            getActiveReminders().filter { it.platform == platform }.forEach { contest ->
+                contestDao.updateReminder(contest.id, false, contest.reminderMinutesBefore)
+                reminderScheduler.cancel(contest.id)
+            }
+        }
+    }
+
+    private suspend fun applyAutoReminders() {
+        val platforms = preferencesManager.autoRemindPlatforms.first()
+        val all = contestDao.getAllContests().first()
+        preferencesManager.retainDeclinedReminders(all.mapTo(HashSet()) { it.id })
+        if (platforms.isEmpty()) return
+        val declined = preferencesManager.declinedReminders()
+        val minutes = preferencesManager.reminderLeadMinutes.first()
+        val now = System.currentTimeMillis()
+        all.filter { it.platformId in platforms && !it.reminderSet && it.startTime > now && it.id !in declined }.forEach {
+            if (reminderScheduler.schedule(it.toDomain(), minutes)) contestDao.updateReminder(it.id, true, minutes)
+        }
     }
 
     override suspend fun setReminder(contestId: String, enable: Boolean): Boolean {
@@ -71,9 +96,13 @@ class ContestRepositoryImpl @Inject constructor(
         if (!enable) {
             contestDao.updateReminder(contestId, false, entity.reminderMinutesBefore)
             reminderScheduler.cancel(contestId)
+            preferencesManager.setReminderDeclined(contestId, true)
             return true
         }
         val minutes = preferencesManager.reminderLeadMinutes.first()
+        // Inside the lead time it would go off the moment it was set.
+        if (entity.startTime - System.currentTimeMillis() <= minutes * 60_000L) return false
+        preferencesManager.setReminderDeclined(contestId, false)
         val scheduled = reminderScheduler.schedule(entity.toDomain(), minutes)
         if (scheduled) contestDao.updateReminder(contestId, true, minutes)
         return scheduled
@@ -225,6 +254,8 @@ class ContestRepositoryImpl @Inject constructor(
         val now = System.currentTimeMillis()
         // Recent and running contests come from the community API...
         val recent = runCatching { kenkooooAtCoderApi.getContests() }.getOrDefault(emptyList())
+            // AtCoder Daily Training runs several unrated practice sets every day and would bury real rounds.
+            .filterNot { it.id.startsWith("adt_") || it.isPermanent }
             .filter { (it.startEpochSecond * 1000) + (it.durationSecond * 1000) > now - PAST_WINDOW_MS }
             .map { ac ->
                 AtCoderPageContest(
