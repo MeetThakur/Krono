@@ -4,7 +4,7 @@ All notable changes to Krono are documented in this file.
 
 ---
 
-## [Unreleased]
+## [v2.1.0] - 2026-12-25
 
 A new design built around your profile cards, plus home screen widgets and card sharing.
 

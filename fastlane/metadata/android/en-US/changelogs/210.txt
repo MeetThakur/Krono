@@ -1,0 +1,1 @@
+A new design built around your profile cards. Adds home screen widgets, card sharing, automatic solve counting, reminders for every contest on a platform and a new Standings screen. Fixes missing past AtCoder contests and other bugs. Existing GitHub users should keep using app-release.apk.

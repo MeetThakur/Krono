@@ -2,12 +2,14 @@ Keep your competitive programming routine in one place.
 
 Krono brings upcoming contests, public coding profiles and daily practice to your Android phone.
 
-• Follow Codeforces, LeetCode, CodeChef and AtCoder contests in your local timezone.
-• See live countdowns, filter by platform and add contests to your calendar.
-• Set reminders and check notification and exact-alarm permissions in Settings.
-• Connect public handles to view ratings, solved counts and available rating history.
-• Set a daily problem goal, log solves manually and track your streak.
-• Compare supported profiles with your rivals.
+• Swipe through a card for each connected profile, with your rating, tier and graph.
+• Open a profile for your full rating history and past contests.
+• Follow Codeforces, LeetCode, CodeChef and AtCoder contests in your local timezone, grouped by day.
+• Filter by platform, spot contests that overlap and add them to your calendar.
+• Set a reminder for one contest, or for every new contest on a platform.
+• Set a daily problem goal and keep a streak. Codeforces, LeetCode and AtCoder solves are counted for you, and you can log others by hand.
+• Put your profile card or your next contests on the home screen.
+• See yourself and a rival side by side, and share a card as a picture.
 • Choose light, dark or system appearance.
 
 No Krono account is required. Profile handles, cached statistics, reminders and practice history are stored on your device. Requests go directly to the coding platforms and the AtCoder community API. Krono has no advertising or analytics SDK.
