@@ -31,16 +31,16 @@ Packagers can build an unsigned store APK without the private key:
 
 Output: `app/build/outputs/apk/storeRelease/app-storeRelease-unsigned.apk`. This option applies only to the store package. Original GitHub releases still enforce the original certificate. Unsigned APKs are never attached to GitHub Releases.
 
-Upstream validation: a clean v2.0.1 checkout built without signing keys, and `apksigcopier compare --unsigned` verified it against the published GitHub CI store APK across Linux and macOS builders. This is not an F-Droid build-server verification. Repeat the comparison for the next release containing the review fixes.
+Upstream validation: for earlier releases (`v2.0.1` and `v2.0.2`), clean checkouts built without signing keys, and `apksigcopier compare --unsigned` verified them against the published GitHub CI store APKs across Linux and macOS builders. This is not an F-Droid build-server verification. An unsigned rebuild comparison has not yet been run for `v2.1.0`; see `releases/v2.1.0-verification.md`.
 
 ## Store readiness
 
 - Fastlane descriptions, screenshots, icon and feature graphic: `fastlane/metadata/android/en-US/`.
 - Privacy information: `PRIVACY.md`.
-- Font license notices: `app/src/main/assets/licenses/` and `THIRD_PARTY_NOTICES.md`.
+- Font and third-party license notices: `app/src/main/assets/licenses/` and `THIRD_PARTY_NOTICES.md`.
 - Prepared F-Droid request: `fdroid-request.md`.
 - Promotion drafts: `PROMOTION.md`.
-- Release verification and publication links: `releases/v2.0.2-verification.md`.
+- Release verification and publication links: `releases/v2.1.0-verification.md` (previous: `releases/v2.0.2-verification.md`).
 - Full code and policy review: `STORE_REVIEW.md` (including fixes, verification and remaining blockers).
 
 F-Droid requires maintainer review and a successful source build. A developer-signed listing also requires its reproducible-build checks; no such acceptance is claimed here. A separately F-Droid-signed APK would not be interchangeable with the developer-signed store APK, so the signing plan must be settled during packaging.
