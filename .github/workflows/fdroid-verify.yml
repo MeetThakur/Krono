@@ -1,0 +1,565 @@
+name: F-Droid v2.1.0 Verification
+
+on:
+  pull_request:
+    branches: [master, main]
+    paths:
+      - '.github/workflows/fdroid-verify.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fdroid-verify-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TARGET_TAG: v2.1.0
+  TARGET_COMMIT: ad92f18f2591a5247cb45cb6de6aaaac3265ab46
+  EXPECTED_RELEASE_CERT_SHA256: fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c
+
+jobs:
+  verify:
+    name: Verify v2.1.0 APKs, rebuild & F-Droid checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout tag v2.1.0 (read-only, no signing keys)
+        uses: actions/checkout@v4
+        with:
+          ref: v2.1.0
+          path: krono-v210
+
+      - name: Prepare report dirs and verify clean unsigned environment
+        run: |
+          report_dir="$RUNNER_TEMP/fdroid-verify-report"
+          published_dir="$RUNNER_TEMP/published"
+          mkdir -p "$report_dir/status" "$published_dir"
+          echo "REPORT_DIR=$report_dir" >> "$GITHUB_ENV"
+          echo "PUBLISHED_DIR=$published_dir" >> "$GITHUB_ENV"
+
+          actual_commit=$(git -C krono-v210 rev-parse HEAD)
+          echo "Checked out $TARGET_TAG -> $actual_commit" | tee "$report_dir/checkout.txt"
+          if [ "$actual_commit" != "$TARGET_COMMIT" ]; then
+            echo "::error::Expected tag $TARGET_TAG at $TARGET_COMMIT, got $actual_commit"
+            echo "FAIL (commit mismatch: $actual_commit)" > "$report_dir/status/checkout.txt"
+            exit 1
+          fi
+
+          # Confirm no signing env vars or keystore files are present.
+          signing_vars=$(env | grep -E '^(KRONO_KEYSTORE|KRONO_KEY_|KRONO_STORE_KEY)' || true)
+          if [ -n "$signing_vars" ]; then
+            echo "::error::Unexpected signing environment variables detected."
+            echo "FAIL (signing env vars present)" > "$report_dir/status/checkout.txt"
+            exit 1
+          fi
+          found_keys=$(find krono-v210 -maxdepth 4 \( -name '*.jks' -o -name '*.keystore' -o -name 'store-signing.properties' \) 2>/dev/null || true)
+          if [ -n "$found_keys" ]; then
+            echo "::error::Unexpected keystore/signing files found: $found_keys"
+            echo "FAIL (keystore files present)" > "$report_dir/status/checkout.txt"
+            exit 1
+          fi
+          echo "No signing env vars or keystore files found." | tee -a "$report_dir/checkout.txt"
+          echo "PASS ($actual_commit)" > "$report_dir/status/checkout.txt"
+
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle (read-only cache)
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+
+      - name: Check Gradle wrapper version
+        working-directory: krono-v210
+        run: ./gradlew --version | tee "$REPORT_DIR/gradle-version.txt"
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Configure Android build-tools and install apksigcopier & fdroidserver
+        run: |
+          build_tools_dir=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          echo "ANDROID_BUILD_TOOLS=$build_tools_dir" >> "$GITHUB_ENV"
+          echo "$build_tools_dir" >> "$GITHUB_PATH"
+          echo "Selected Android build-tools: $build_tools_dir" | tee "$REPORT_DIR/tools.txt"
+
+          set +e
+          python3 -m pip install --upgrade pip > "$REPORT_DIR/pip-install.txt" 2>&1
+          pip_rc=$?
+          echo "pip upgrade exit=$pip_rc" >> "$REPORT_DIR/tools.txt"
+
+          python3 -m pip install apksigcopier >> "$REPORT_DIR/pip-install.txt" 2>&1
+          copier_rc=$?
+          echo "apksigcopier install exit=$copier_rc" >> "$REPORT_DIR/tools.txt"
+
+          python3 -m pip install fdroidserver >> "$REPORT_DIR/pip-install.txt" 2>&1
+          fdroid_rc=$?
+          echo "fdroidserver install exit=$fdroid_rc" >> "$REPORT_DIR/tools.txt"
+          set -e
+
+          for tool in apksigner zipalign aapt aapt2 apksigcopier fdroid; do
+            if path=$(command -v "$tool" 2>/dev/null); then
+              echo "$tool -> $path" >> "$REPORT_DIR/tools.txt"
+            elif [ -x "$build_tools_dir/$tool" ]; then
+              echo "$tool -> $build_tools_dir/$tool" >> "$REPORT_DIR/tools.txt"
+            else
+              echo "$tool -> NOT FOUND" >> "$REPORT_DIR/tools.txt"
+            fi
+          done
+          cat "$REPORT_DIR/tools.txt"
+          if [ "$copier_rc" -ne 0 ]; then
+            echo "::warning::pip install apksigcopier failed (exit $copier_rc); see pip-install.txt"
+          fi
+          if [ "$fdroid_rc" -ne 0 ]; then
+            echo "::warning::pip install fdroidserver failed (exit $fdroid_rc); see pip-install.txt"
+          fi
+
+      - name: Download published v2.1.0 release assets
+        run: |
+          base_url="https://github.com/MeetThakur/Krono/releases/download/${TARGET_TAG}"
+          for asset in app-release.apk krono-v2.1.0.apk krono-store-v2.1.0.apk; do
+            echo "Downloading $asset..."
+            curl -fsSL "$base_url/$asset" -o "$PUBLISHED_DIR/$asset"
+          done
+
+          {
+            for asset in app-release.apk krono-v2.1.0.apk krono-store-v2.1.0.apk; do
+              size=$(stat -c '%s' "$PUBLISHED_DIR/$asset")
+              hash=$(sha256sum "$PUBLISHED_DIR/$asset" | awk '{print $1}')
+              printf "%s  %s bytes  %s\n" "$hash" "$size" "$asset"
+            done
+          } | tee "$REPORT_DIR/published-sha256.txt"
+
+          if cmp -s "$PUBLISHED_DIR/app-release.apk" "$PUBLISHED_DIR/krono-v2.1.0.apk"; then
+            echo "cmp app-release.apk krono-v2.1.0.apk: IDENTICAL" | tee -a "$REPORT_DIR/published-sha256.txt"
+            echo "PASS (byte-identical)" > "$REPORT_DIR/status/cmp.txt"
+          else
+            echo "::error::app-release.apk and krono-v2.1.0.apk differ!"
+            echo "cmp app-release.apk krono-v2.1.0.apk: DIFFERS" | tee -a "$REPORT_DIR/published-sha256.txt"
+            echo "FAIL (differs)" > "$REPORT_DIR/status/cmp.txt"
+            exit 1
+          fi
+
+      - name: Verify signing certificates (apksigner)
+        if: ${{ !cancelled() }}
+        run: |
+          apksigner="$ANDROID_BUILD_TOOLS/apksigner"
+          if [ ! -f "$PUBLISHED_DIR/app-release.apk" ] || [ ! -f "$PUBLISHED_DIR/krono-store-v2.1.0.apk" ]; then
+            echo "SKIPPED (published APKs missing)" > "$REPORT_DIR/status/apksigner.txt"
+            exit 1
+          fi
+
+          set +e
+          "$apksigner" verify --print-certs "$PUBLISHED_DIR/app-release.apk" > "$REPORT_DIR/apksigner-release.txt" 2>&1
+          rel_rc=$?
+          "$apksigner" verify --print-certs "$PUBLISHED_DIR/krono-store-v2.1.0.apk" > "$REPORT_DIR/apksigner-store.txt" 2>&1
+          store_rc=$?
+          set -e
+
+          echo "=== app-release.apk (exit $rel_rc) ==="
+          cat "$REPORT_DIR/apksigner-release.txt"
+          echo "=== krono-store-v2.1.0.apk (exit $store_rc) ==="
+          cat "$REPORT_DIR/apksigner-store.txt"
+
+          rel_cert=$(grep -m1 'certificate SHA-256 digest:' "$REPORT_DIR/apksigner-release.txt" | awk '{print $NF}' || true)
+          store_cert=$(grep -m1 'certificate SHA-256 digest:' "$REPORT_DIR/apksigner-store.txt" | awk '{print $NF}' || true)
+          expected_store_cert=$(tr -d '\n\r ' < krono-v210/distribution/store-certificate.sha256)
+
+          failed=0
+          if [ "$rel_rc" -ne 0 ] || [ "$rel_cert" != "$EXPECTED_RELEASE_CERT_SHA256" ]; then
+            echo "::error::app-release.apk cert mismatch (exit=$rel_rc actual=$rel_cert expected=$EXPECTED_RELEASE_CERT_SHA256)"
+            failed=1
+          fi
+          if [ "$store_rc" -ne 0 ] || [ "$store_cert" != "$expected_store_cert" ] || [ "$store_cert" = "$rel_cert" ]; then
+            echo "::error::krono-store-v2.1.0.apk cert mismatch (exit=$store_rc actual=$store_cert expected=$expected_store_cert)"
+            failed=1
+          fi
+
+          {
+            echo "release_exit=$rel_rc"
+            echo "release_cert=$rel_cert"
+            echo "expected_release_cert=$EXPECTED_RELEASE_CERT_SHA256"
+            echo "store_exit=$store_rc"
+            echo "store_cert=$store_cert"
+            echo "expected_store_cert=$expected_store_cert"
+          } > "$REPORT_DIR/apksigner-summary.txt"
+
+          if [ "$failed" -eq 0 ]; then
+            echo "PASS (release=$rel_cert, store=$store_cert)" > "$REPORT_DIR/status/apksigner.txt"
+          else
+            echo "FAIL (release_exit=$rel_rc, store_exit=$store_rc)" > "$REPORT_DIR/status/apksigner.txt"
+            exit 1
+          fi
+
+      - name: Verify 16 KiB page-size alignment (zipalign)
+        if: ${{ !cancelled() }}
+        run: |
+          zipalign="$ANDROID_BUILD_TOOLS/zipalign"
+          if [ ! -f "$PUBLISHED_DIR/app-release.apk" ] || [ ! -f "$PUBLISHED_DIR/krono-store-v2.1.0.apk" ]; then
+            echo "SKIPPED (published APKs missing)" > "$REPORT_DIR/status/zipalign.txt"
+            exit 1
+          fi
+
+          set +e
+          "$zipalign" -c -P 16 -v 4 "$PUBLISHED_DIR/app-release.apk" > "$REPORT_DIR/zipalign-release.txt" 2>&1
+          rel_rc=$?
+          "$zipalign" -c -P 16 -v 4 "$PUBLISHED_DIR/krono-store-v2.1.0.apk" > "$REPORT_DIR/zipalign-store.txt" 2>&1
+          store_rc=$?
+          set -e
+
+          echo "=== zipalign app-release.apk (exit $rel_rc, tail) ==="
+          tail -n 20 "$REPORT_DIR/zipalign-release.txt"
+          echo "=== zipalign krono-store-v2.1.0.apk (exit $store_rc, tail) ==="
+          tail -n 20 "$REPORT_DIR/zipalign-store.txt"
+
+          if [ "$rel_rc" -eq 0 ] && [ "$store_rc" -eq 0 ]; then
+            echo "PASS (release_exit=0, store_exit=0)" > "$REPORT_DIR/status/zipalign.txt"
+          else
+            echo "FAIL (release_exit=$rel_rc, store_exit=$store_rc)" > "$REPORT_DIR/status/zipalign.txt"
+            echo "::error::zipalign -c -P 16 -v 4 failed (release_exit=$rel_rc, store_exit=$store_rc)"
+            exit 1
+          fi
+
+      - name: Build clean unsigned store APK
+        if: ${{ !cancelled() }}
+        working-directory: krono-v210
+        run: |
+          set +e
+          ./gradlew assembleStoreRelease -PkronoStoreUnsigned=true --no-daemon --stacktrace 2>&1 | tee "$REPORT_DIR/gradle-build.txt"
+          build_rc=${PIPESTATUS[0]}
+          set -e
+
+          unsigned_apk="app/build/outputs/apk/storeRelease/app-storeRelease-unsigned.apk"
+          if [ "$build_rc" -ne 0 ] || [ ! -f "$unsigned_apk" ]; then
+            echo "FAIL (exit=$build_rc, apk_exists=$([ -f "$unsigned_apk" ] && echo yes || echo no))" > "$REPORT_DIR/status/unsigned_build.txt"
+            echo "::error::Unsigned store build failed (exit $build_rc)"
+            exit 1
+          fi
+
+          size=$(stat -c '%s' "$unsigned_apk")
+          hash=$(sha256sum "$unsigned_apk" | awk '{print $1}')
+          printf "%s  %s bytes  %s\n" "$hash" "$size" "$unsigned_apk" | tee "$REPORT_DIR/unsigned-build.txt"
+          echo "PASS ($hash, $size bytes)" > "$REPORT_DIR/status/unsigned_build.txt"
+
+      - name: Compare published store APK vs unsigned rebuild (apksigcopier)
+        if: ${{ !cancelled() }}
+        run: |
+          unsigned_apk="krono-v210/app/build/outputs/apk/storeRelease/app-storeRelease-unsigned.apk"
+          signed_apk="$PUBLISHED_DIR/krono-store-v2.1.0.apk"
+          if [ ! -f "$unsigned_apk" ] || [ ! -f "$signed_apk" ]; then
+            echo "SKIPPED (APK missing)" > "$REPORT_DIR/status/apksigcopier.txt"
+            exit 1
+          fi
+          if ! command -v apksigcopier >/dev/null 2>&1; then
+            echo "FAIL (apksigcopier not installed)" > "$REPORT_DIR/status/apksigcopier.txt"
+            exit 1
+          fi
+
+          set +e
+          apksigcopier --version > "$REPORT_DIR/apksigcopier-compare.txt" 2>&1
+          echo "--- apksigcopier compare --unsigned ---" >> "$REPORT_DIR/apksigcopier-compare.txt"
+          apksigcopier compare --unsigned "$signed_apk" "$unsigned_apk" >> "$REPORT_DIR/apksigcopier-compare.txt" 2>&1
+          rc=$?
+          set -e
+
+          cat "$REPORT_DIR/apksigcopier-compare.txt"
+          if [ "$rc" -eq 0 ]; then
+            echo "PASS (exit=0, reproducible)" > "$REPORT_DIR/status/apksigcopier.txt"
+          else
+            echo "FAIL (exit=$rc)" > "$REPORT_DIR/status/apksigcopier.txt"
+            echo "::error::apksigcopier compare --unsigned failed with exit $rc"
+            exit "$rc"
+          fi
+
+      - name: Run fdroidserver scanner checks (informational)
+        if: ${{ !cancelled() }}
+        run: |
+          if ! command -v fdroid >/dev/null 2>&1; then
+            echo "SKIPPED (fdroid not installed)" > "$REPORT_DIR/status/fdroid.txt"
+            echo "::warning::fdroidserver is not installed; skipping scanner checks."
+            exit 0
+          fi
+
+          set +e
+          {
+            echo "=== fdroid --version ==="
+            fdroid --version
+            echo "=== fdroid --help ==="
+            fdroid --help
+            echo "=== fdroid scanner --help ==="
+            fdroid scanner --help
+          } > "$REPORT_DIR/fdroid-info.txt" 2>&1
+
+          scan_dir="$RUNNER_TEMP/fdroid-scan"
+          rm -rf "$scan_dir"
+          cp -a krono-v210 "$scan_dir"
+          rm -rf "$scan_dir/legacy-rn"
+
+          # Run scanner from an isolated temp directory with minimal config if required by fdroidserver.
+          fdroid_ws="$RUNNER_TEMP/fdroid-ws"
+          mkdir -p "$fdroid_ws/metadata"
+          printf 'sdk_path: "%s"\n' "$ANDROID_HOME" > "$fdroid_ws/config.yml"
+
+          echo "=== fdroid scanner (source: $scan_dir) ==="
+          (cd "$fdroid_ws" && fdroid scanner --verbose "$scan_dir") > "$REPORT_DIR/fdroid-scanner-source.txt" 2>&1
+          src_rc=$?
+          cat "$REPORT_DIR/fdroid-scanner-source.txt"
+
+          echo "=== fdroid scanner (apk: krono-store-v2.1.0.apk) ==="
+          (cd "$fdroid_ws" && fdroid scanner --verbose "$PUBLISHED_DIR/krono-store-v2.1.0.apk") > "$REPORT_DIR/fdroid-scanner-apk.txt" 2>&1
+          apk_rc=$?
+          cat "$REPORT_DIR/fdroid-scanner-apk.txt"
+          set -e
+
+          echo "source_exit=$src_rc, apk_exit=$apk_rc" > "$REPORT_DIR/status/fdroid.txt"
+          if [ "$src_rc" -ne 0 ] || [ "$apk_rc" -ne 0 ]; then
+            echo "::warning::fdroid scanner returned non-zero (source=$src_rc, apk=$apk_rc); inspect fdroid-scanner-*.txt in artifact."
+          fi
+
+      - name: Inspect storeReleaseRuntimeClasspath & runtime license notices
+        if: ${{ !cancelled() }}
+        run: |
+          set +e
+          (cd krono-v210 && ./gradlew :app:dependencies --configuration storeReleaseRuntimeClasspath --no-daemon) > "$REPORT_DIR/storeReleaseRuntimeClasspath.txt" 2>&1
+          deps_rc=$?
+
+          # Export exact resolved artifact file paths via a read-only init script.
+          init_script="$RUNNER_TEMP/export-artifacts.init.gradle"
+          cat > "$init_script" << 'EOF'
+          gradle.projectsEvaluated {
+              def app = rootProject.findProject(':app')
+              if (app != null) {
+                  app.tasks.register('exportStoreReleaseArtifacts') {
+                      doLast {
+                          def outFile = new File(System.getenv('REPORT_DIR'), 'resolved-runtime-artifacts.tsv')
+                          def cfg = app.configurations.getByName('storeReleaseRuntimeClasspath')
+                          def lines = cfg.resolvedConfiguration.resolvedArtifacts
+                              .collect { art ->
+                                  def id = art.moduleVersion.id
+                                  "${id.group}:${id.name}:${id.version}\t${art.type}\t${art.file.absolutePath}"
+                              }
+                              .unique()
+                              .sort()
+                          outFile.text = lines.join('\n') + '\n'
+                      }
+                  }
+              }
+          }
+          EOF
+
+          (cd krono-v210 && ./gradlew :app:exportStoreReleaseArtifacts --init-script "$init_script" --no-daemon) > "$REPORT_DIR/export-artifacts.log" 2>&1
+          exp_rc=$?
+          set -e
+
+          echo "dependencies_exit=$deps_rc, export_artifacts_exit=$exp_rc" | tee "$REPORT_DIR/runtime-licenses-check.txt"
+
+          python3 - << 'PY' | tee -a "$REPORT_DIR/runtime-licenses-check.txt"
+          import io
+          import json
+          import os
+          import re
+          import zipfile
+
+          report_dir = os.environ["REPORT_DIR"]
+          repo_dir = "krono-v210"
+          licenses_json_path = os.path.join(repo_dir, "distribution/dependency-licenses.json")
+          notices_path = os.path.join(repo_dir, "app/src/main/assets/licenses/Runtime-notices.txt")
+          deps_txt_path = os.path.join(report_dir, "storeReleaseRuntimeClasspath.txt")
+          artifacts_tsv_path = os.path.join(report_dir, "resolved-runtime-artifacts.tsv")
+
+          with open(licenses_json_path, encoding="utf-8") as f:
+              license_entries = json.load(f)
+          json_coords = {entry["coordinate"] for entry in license_entries}
+
+          with open(notices_path, encoding="utf-8") as f:
+              notices_text = f.read()
+          notice_header_re = re.compile(r"^([A-Za-z0-9._-]+:[A-Za-z0-9._-]+:[A-Za-z0-9._+-]+)\s+/\s+(.+)$", re.MULTILINE)
+          existing_notice_coords = {m.group(1) for m in notice_header_re.finditer(notices_text)}
+
+          resolved_coords = set()
+          artifact_files = []
+          if os.path.isfile(artifacts_tsv_path):
+              with open(artifacts_tsv_path, encoding="utf-8") as f:
+                  for line in f:
+                      line = line.strip()
+                      if not line:
+                          continue
+                      coord, art_type, path = line.split("\t", 2)
+                      resolved_coords.add(coord)
+                      artifact_files.append((coord, art_type, path))
+
+          # Fallback/cross-check from :app:dependencies output.
+          dep_line_re = re.compile(r"([A-Za-z0-9._-]+:[A-Za-z0-9._-]+):([A-Za-z0-9._+-]+)(?:\s+->\s+([A-Za-z0-9._+-]+))?")
+          tree_coords = set()
+          if os.path.isfile(deps_txt_path):
+              with open(deps_txt_path, encoding="utf-8") as f:
+                  for line in f:
+                      if "FAILED" in line or "(c)" in line:
+                          continue
+                      if not (line.startswith("+--- ") or line.startswith("\\--- ") or "|    " in line or "     +--- " in line or "     \\--- " in line):
+                          continue
+                      m = dep_line_re.search(line)
+                      if not m:
+                          continue
+                      ga, declared, resolved = m.group(1), m.group(2), m.group(3)
+                      ver = resolved or declared
+                      tree_coords.add(f"{ga}:{ver}")
+
+          effective_resolved = resolved_coords or tree_coords
+          in_resolved_not_json = sorted(effective_resolved - json_coords)
+          in_json_not_resolved = sorted(json_coords - effective_resolved)
+
+          print(f"\nResolved artifact count (TSV): {len(resolved_coords)}")
+          print(f"Resolved tree coordinate count: {len(tree_coords)}")
+          print(f"distribution/dependency-licenses.json count: {len(json_coords)}")
+          print(f"Runtime-notices.txt header coordinate count: {len(existing_notice_coords)}")
+
+          print(f"\nIn resolved runtime artifacts but NOT in dependency-licenses.json ({len(in_resolved_not_json)}):")
+          for c in in_resolved_not_json:
+              print(f"  + {c}")
+          print(f"\nIn dependency-licenses.json but NOT in resolved runtime artifacts ({len(in_json_not_resolved)}):")
+          for c in in_json_not_resolved:
+              print(f"  - {c}")
+
+          # Extract verbatim LICENSE/NOTICE files from resolved JAR/AAR artifacts (never invent legal text).
+          def is_notice_entry(name):
+              low = name.lower()
+              base = os.path.basename(low)
+              if low.endswith("/"):
+                  return False
+              if "publicsuffix/notice" in low:
+                  return True
+              if low.startswith("meta-inf/") or "/meta-inf/" in low:
+                  return any(tok in base for tok in ("license", "licence", "notice", "copying"))
+              return False
+
+          grouped = {}
+          inventory = []
+          def scan_zip(zf, coord, prefix=""):
+              for name in sorted(zf.namelist()):
+                  if prefix == "" and name == "classes.jar":
+                      raw = zf.read(name)
+                      with zipfile.ZipFile(io.BytesIO(raw)) as inner:
+                          scan_zip(inner, coord, prefix="classes.jar!/")
+                  elif is_notice_entry(name):
+                      raw = zf.read(name)
+                      text = raw.decode("utf-8", errors="replace").replace("\r\n", "\n").strip()
+                      if not text:
+                          continue
+                      key = text
+                      entry_label = f"{coord} / {prefix}{name}"
+                      grouped.setdefault(key, []).append(entry_label)
+                      inventory.append({"coordinate": coord, "entry": f"{prefix}{name}", "bytes": len(raw)})
+
+          for coord, art_type, path in artifact_files:
+              if not os.path.isfile(path):
+                  continue
+              try:
+                  with zipfile.ZipFile(path) as zf:
+                      scan_zip(zf, coord)
+              except zipfile.BadZipFile:
+                  print(f"  ! BadZipFile: {coord} -> {path}")
+
+          candidate_coords = sorted({item["coordinate"] for item in inventory})
+          missing_notice_coords = sorted(set(candidate_coords) - existing_notice_coords)
+          stale_notice_coords = sorted(existing_notice_coords - set(candidate_coords))
+
+          print(f"\nResolved artifacts carrying embedded LICENSE/NOTICE files: {len(candidate_coords)}")
+          print(f"Present in Runtime-notices.txt: {len(existing_notice_coords)}")
+          print(f"Embedded in v2.1.0 artifacts but MISSING from Runtime-notices.txt ({len(missing_notice_coords)}):")
+          for c in missing_notice_coords:
+              print(f"  + {c}")
+          print(f"In Runtime-notices.txt but NOT matching current v2.1.0 embedded coordinates ({len(stale_notice_coords)}):")
+          for c in stale_notice_coords:
+              print(f"  - {c}")
+
+          if inventory:
+              with open(os.path.join(report_dir, "runtime-notices-inventory.json"), "w", encoding="utf-8") as f:
+                  json.dump(inventory, f, indent=2)
+              sep = "=" * 72
+              parts = [
+                  "Runtime dependency licenses and notices\n\n"
+                  "Generated from the resolved storeRelease runtime artifacts.\n"
+                  "The full coordinate and POM inventory is distribution/dependency-licenses.json.\n"
+              ]
+              for text, labels in grouped.items():
+                  header = "\n".join(sorted(set(labels)))
+                  parts.append(f"{sep}\n{header}\n\n{text}\n")
+              with open(os.path.join(report_dir, "Runtime-notices-candidate.txt"), "w", encoding="utf-8") as f:
+                  f.write("\n".join(parts))
+              print(f"\nWrote Runtime-notices-candidate.txt ({len(grouped)} unique notice texts from {len(inventory)} entries).")
+
+          delta = {
+              "resolved_tsv_count": len(resolved_coords),
+              "resolved_tree_count": len(tree_coords),
+              "dependency_licenses_json_count": len(json_coords),
+              "in_resolved_not_json": in_resolved_not_json,
+              "in_json_not_resolved": in_json_not_resolved,
+              "existing_notice_coords": sorted(existing_notice_coords),
+              "v210_embedded_notice_coords": candidate_coords,
+              "missing_from_runtime_notices": missing_notice_coords,
+              "stale_in_runtime_notices": stale_notice_coords,
+          }
+          with open(os.path.join(report_dir, "dependency-delta.json"), "w", encoding="utf-8") as f:
+              json.dump(delta, f, indent=2)
+          PY
+
+          echo "deps_exit=$deps_rc, export_exit=$exp_rc" > "$REPORT_DIR/status/runtime_licenses.txt"
+
+      - name: Write step summary
+        if: always()
+        run: |
+          {
+            echo "## Krono ${TARGET_TAG} F-Droid Verification Summary"
+            echo ""
+            echo "| Check | Status |"
+            echo "| --- | --- |"
+            for name in checkout cmp apksigner zipalign unsigned_build apksigcopier fdroid runtime_licenses; do
+              file="$REPORT_DIR/status/${name}.txt"
+              if [ -f "$file" ]; then
+                val=$(cat "$file")
+              else
+                val="NOT RUN"
+              fi
+              echo "| \`$name\` | $val |"
+            done
+            echo ""
+            if [ -f "$REPORT_DIR/published-sha256.txt" ]; then
+              echo "### Published release assets"
+              echo '```'
+              cat "$REPORT_DIR/published-sha256.txt"
+              echo '```'
+            fi
+            if [ -f "$REPORT_DIR/unsigned-build.txt" ]; then
+              echo "### Unsigned store rebuild"
+              echo '```'
+              cat "$REPORT_DIR/unsigned-build.txt"
+              echo '```'
+            fi
+            if [ -f "$REPORT_DIR/runtime-licenses-check.txt" ]; then
+              echo "### Runtime license delta (summary)"
+              echo '```'
+              head -n 45 "$REPORT_DIR/runtime-licenses-check.txt"
+              echo '```'
+            fi
+            echo "Full logs, \`apksigcopier\` output, \`fdroid scanner\` logs, and \`Runtime-notices-candidate.txt\` are uploaded in artifact \`fdroid-v210-verify-report\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload verification report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fdroid-v210-verify-report
+          path: ${{ runner.temp }}/fdroid-verify-report/
+          if-no-files-found: warn
+          retention-days: 14
